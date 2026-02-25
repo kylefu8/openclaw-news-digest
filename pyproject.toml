@@ -1,0 +1,19 @@
+[project]
+name = "openclaw-news-digest"
+version = "0.2.0"
+description = "Multi-source news aggregation engine with 3-level deduplication"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+    "feedparser>=6.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+news-digest = "collect:main"

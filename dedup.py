@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
-import sys
 from difflib import SequenceMatcher
+
+log = logging.getLogger(__name__)
 
 from fetchers.common import NewsItem, normalize_url
 
@@ -140,7 +142,7 @@ def dedupe_l2_title(
                 else:
                     drop.add(j)
 
-    print(f"  [L2 dedup] {n} items, {comparisons} checked, {seq_comparisons} to SeqMatcher, {len(drop)} dropped", file=sys.stderr)
+    log.info(f"[L2] {n} items, {comparisons} checked, {seq_comparisons} to SeqMatcher, {len(drop)} dropped")
 
     out = [it for idx, it in enumerate(working) if idx not in drop]
     if len(items) > max_items:
@@ -221,7 +223,7 @@ def cluster_l3_events(
             if sim >= threshold:
                 union(i, j)
 
-    print(f"  [L3 cluster] {n} items, {comparisons} checked, {jaccard_passed} to SeqMatcher (saved {comparisons - jaccard_passed})", file=sys.stderr)
+    log.info(f"[L3] {n} items, {comparisons} checked, {jaccard_passed} to SeqMatcher (saved {comparisons - jaccard_passed})")
 
     # Group by cluster root
     clusters: dict[int, list[int]] = {}
