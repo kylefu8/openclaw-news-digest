@@ -227,6 +227,20 @@ state:
   ttl_days: 7                # 推送记录保留天数（超期自动清理，避免 state 文件膨胀）
 ```
 
+### 文章时效过滤
+
+通过 `--max-age` 参数控制只推送最近 N 天的文章，防止 RSS 源或 API 返回过旧内容：
+
+```bash
+# 快讯：只要最近 2 天（快讯源几乎都是当天内容，2 天防跨午夜丢失）
+python collect.py --flow fast --max-age 2
+
+# 深度：最近 7 天（博客/长文更新频率低，7 天覆盖一周精华）
+python collect.py --flow deep --max-age 7
+```
+
+推荐值：快讯 `--max-age 2`，深度 `--max-age 7`。
+
 ### 调整推送时间
 
 ```yaml
@@ -277,10 +291,13 @@ Options:
   --flow {fast,deep}      选择管线（默认：全部）
   --format {text,json}    输出格式（默认：text）
   --max-items N           最大输出条数
+  --max-age N             只保留最近 N 天的文章（0=不限，推荐：快讯 2，深度 7）
   --output PATH           JSON 输出文件路径
   --state-dir DIR         状态文件目录（用于去重已推送内容）
   --mark-pushed           标记输出的条目为已推送
   --check-breaking        检查是否有突发事件（multi_source ≥ 4）
+  --breaking-threshold N  突发事件阈值（默认 4）
+  -v, --verbose           Debug 日志
 ```
 
 ## 三级去重
