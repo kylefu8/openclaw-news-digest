@@ -1,6 +1,7 @@
 """中文媒体抓取: 澎湃、BBC中文、联合早报、第一财经、界面、36kr AI、刘润。"""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from urllib.parse import urljoin
 
 import requests
@@ -151,7 +152,6 @@ def fetch_sina_roll(
             pub = ""
             if entry.get("ctime"):
                 try:
-                    from datetime import datetime, timezone
                     pub = datetime.fromtimestamp(int(entry["ctime"]), tz=timezone.utc).isoformat()
                 except Exception:
                     pass

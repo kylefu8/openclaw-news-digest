@@ -59,21 +59,6 @@ def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-# ── 标题清理 ──
-_TITLE_JUNK_PATTERNS = [
-    # 第一财经：标题重复 + 时间后缀（"xxx标题xxx标题0120分钟前"）
-    re.compile(r'(.{8,})\1[\d]*分钟前$'),
-    # 第一财经：尾部数字+时间（"3329分钟前"）
-    re.compile(r'\d{1,6}分钟前$'),
-    # 新浪：尾部乱码（ETF代码、百分号序列等）
-    re.compile(r'[（(]\d{6}[）)]$'),
-    # 刘润：前缀乱码 "^__^•日期"
-    re.compile(r'^[^\u4e00-\u9fff\w]*\^[_^]+[•·]?\s*\d+\s*/\s*\d+\s*'),
-    # 通用：前后空白、多余换行
-    re.compile(r'\s+'),
-]
-
-
 def clean_title(title: str) -> str:
     """Clean up common title garbage from various sources."""
     if not title:

@@ -17,6 +17,7 @@ import json
 import socket
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -38,9 +39,6 @@ def _importance_score(item: NewsItem, cfg: dict) -> float:
     - tier_weight: Tier1=3, Tier2=2, Tier3=1
     - freshness: <1h=3, <6h=2, <24h=1, else=0
     """
-    import time as _time
-    from datetime import datetime, timezone
-
     # Multi-source signal
     multi = item.meta.get("multi_source_count", 1) or 1
     multi_score = multi * 3
@@ -58,7 +56,7 @@ def _importance_score(item: NewsItem, cfg: dict) -> float:
             pub = datetime.fromisoformat(item.published_at)
             if pub.tzinfo is None:
                 pub = pub.replace(tzinfo=timezone.utc)
-            age_hours = (_time.time() - pub.timestamp()) / 3600
+            age_hours = (time.time() - pub.timestamp()) / 3600
             if age_hours < 1:
                 freshness = 3
             elif age_hours < 6:
@@ -94,8 +92,14 @@ def build_session(cfg: dict) -> requests.Session:
     return s
 
 
-def fetch_source(session: requests.Session, sid: str, src: dict, cfg: dict) -> list[NewsItem]:
-    """Dynamically call the configured fetcher function for a source."""
+def fetch_source(
+    session: requests.Session, sid: str, src: dict, cfg: dict,
+    retries: int = 1, backoff: float = 2.0,
+) -> list[NewsItem]:
+    """Dynamically call the configured fetcher function for a source.
+
+    Retries up to `retries` times with exponential backoff on failure.
+    """
     module_name = src["module"]
     func_name = src["func"]
     timeout = (
@@ -111,7 +115,15 @@ def fetch_source(session: requests.Session, sid: str, src: dict, cfg: dict) -> l
     kwargs = {"site_id": sid, "site_name": src["name"], "timeout": timeout}
     kwargs.update({k: v for k, v in src.items() if k not in _INTERNAL_KEYS})
 
-    return func(session, **kwargs)
+    last_err = None
+    for attempt in range(1 + retries):
+        try:
+            return func(session, **kwargs)
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(backoff * (2 ** attempt))
+    raise last_err  # type: ignore[misc]
 
 
 # ── 抓取容错 & 健康追踪 ──
@@ -143,27 +155,49 @@ def collect_all(cfg: dict, flow: str | None = None, health_path: str = "data/sou
     sources = cfg.get("sources", {})
     health = _load_health(health_path)
     alerts: list[dict] = []
+    max_workers = cfg.get("fetch", {}).get("max_workers", 8)
 
-    for sid, src in sources.items():
-        if flow and src.get("flow") != flow:
-            continue
+    # Filter sources by flow
+    active_sources = {sid: src for sid, src in sources.items()
+                      if not flow or src.get("flow") == flow}
 
-        h = health.setdefault(sid, {"name": src["name"], "consecutive_errors": 0,
-                                     "consecutive_empty": 0, "last_ok": None, "last_error": None})
+    def _fetch_one(sid: str, src: dict) -> tuple[str, dict, list[NewsItem] | None, Exception | None, float]:
+        t0 = time.time()
         try:
-            t0 = time.time()
             items = fetch_source(session, sid, src, cfg)
-            elapsed = time.time() - t0
+            return sid, src, items, None, time.time() - t0
+        except Exception as e:
+            return sid, src, None, e, time.time() - t0
 
-            if len(items) == 0:
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_fetch_one, sid, src): sid
+                   for sid, src in active_sources.items()}
+
+        for fut in as_completed(futures):
+            sid, src, items, err, elapsed = fut.result()
+            h = health.setdefault(sid, {"name": src["name"], "consecutive_errors": 0,
+                                         "consecutive_empty": 0, "last_ok": None, "last_error": None})
+
+            if err is not None:
+                h["consecutive_errors"] = h.get("consecutive_errors", 0) + 1
+                h["consecutive_empty"] = 0
+                h["last_error"] = str(err)[:200]
+                h["last_error_at"] = utc_now_iso()
+                print(f"  [{sid}] ERROR: {err} ({elapsed:.1f}s)", file=sys.stderr)
+
+                if h["consecutive_errors"] >= 3:
+                    alerts.append({
+                        "source": sid, "name": src["name"], "type": "error",
+                        "count": h["consecutive_errors"],
+                        "msg": f"[{sid}] 连续 {h['consecutive_errors']} 次出错: {str(err)[:100]}",
+                    })
+            elif items is not None and len(items) == 0:
                 h["consecutive_empty"] = h.get("consecutive_empty", 0) + 1
                 h["consecutive_errors"] = 0
-                status = f"0 items"
+                print(f"  [{sid}] 0 items ({elapsed:.1f}s)", file=sys.stderr)
                 if h["consecutive_empty"] >= 3:
                     alerts.append({
-                        "source": sid,
-                        "name": src["name"],
-                        "type": "empty",
+                        "source": sid, "name": src["name"], "type": "empty",
                         "count": h["consecutive_empty"],
                         "msg": f"[{sid}] 连续 {h['consecutive_empty']} 次返回 0 条",
                     })
@@ -171,34 +205,15 @@ def collect_all(cfg: dict, flow: str | None = None, health_path: str = "data/sou
                 h["consecutive_errors"] = 0
                 h["consecutive_empty"] = 0
                 h["last_ok"] = utc_now_iso()
-                h["last_count"] = len(items)
-                status = f"{len(items)} items"
+                h["last_count"] = len(items)  # type: ignore[arg-type]
+                print(f"  [{sid}] {len(items)} items ({elapsed:.1f}s)", file=sys.stderr)  # type: ignore[arg-type]
 
-                # ── Fix #4: published_at 兜底 ──
+                # published_at 兜底
                 now_iso = utc_now_iso()
-                for it in items:
+                for it in items:  # type: ignore[union-attr]
                     if not it.published_at:
                         it.published_at = now_iso
-
-                all_items.extend(items)
-
-            print(f"  [{sid}] {status} ({elapsed:.1f}s)", file=sys.stderr)
-
-        except Exception as e:
-            h["consecutive_errors"] = h.get("consecutive_errors", 0) + 1
-            h["consecutive_empty"] = 0
-            h["last_error"] = str(e)[:200]
-            h["last_error_at"] = utc_now_iso()
-            print(f"  [{sid}] ERROR: {e}", file=sys.stderr)
-
-            if h["consecutive_errors"] >= 3:
-                alerts.append({
-                    "source": sid,
-                    "name": src["name"],
-                    "type": "error",
-                    "count": h["consecutive_errors"],
-                    "msg": f"[{sid}] 连续 {h['consecutive_errors']} 次出错: {str(e)[:100]}",
-                })
+                all_items.extend(items)  # type: ignore[arg-type]
 
     _save_health(health_path, health)
     return all_items, alerts

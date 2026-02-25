@@ -52,7 +52,8 @@ def make_event_key(title: str) -> str:
     """
     kws = _extract_keywords(title)
     if len(kws) < 2:
-        return ""
+        # Fallback: hash the full title so short titles still get a unique key
+        return hashlib.md5(title.encode()).hexdigest()[:12]
     raw = "|".join(kws)
     return hashlib.md5(raw.encode()).hexdigest()[:12]
 

@@ -63,7 +63,9 @@ class PushState:
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         out = {"version": 2, "items": self._data}
-        self.path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(self.path)  # atomic on POSIX
 
     def is_seen(self, item_id: str) -> bool:
         return item_id in self._data
