@@ -1,0 +1,177 @@
+# openclaw-news-digest 配置文件
+# 所有源、分类、配额、推送设置集中管理
+
+# ── 源定义 ──
+sources:
+  # 聚合站
+  techurls:
+    name: TechURLs
+    type: scraper
+    module: fetchers.aggregators
+    func: fetch_techurls
+    flow: fast
+    tier: 3
+
+  tophub:
+    name: TopHub
+    type: scraper
+    module: fetchers.aggregators
+    func: fetch_tophub
+    flow: fast
+    tier: 3
+
+  # 权威时政
+  thepaper:
+    name: 澎湃新闻
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_thepaper
+    flow: fast
+    tier: 1
+
+  bbc_cn:
+    name: BBC中文
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_bbc_cn
+    flow: fast
+    tier: 1
+
+  zaobao:
+    name: 联合早报
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_zaobao
+    flow: fast
+    tier: 1
+
+  # 权威财经
+  yicai:
+    name: 第一财经
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_yicai
+    flow: fast
+    tier: 1
+
+  jiemian:
+    name: 界面新闻
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_jiemian
+    flow: fast
+    tier: 1
+
+  # 财经快讯
+  cls:
+    name: 财联社电报
+    type: rss
+    module: fetchers.rss
+    func: fetch_rss
+    flow: fast
+    tier: 1
+    feed_url: https://rsshub.rssforever.com/cls/telegraph
+    fallback_urls:
+      - https://rsshub.app/cls/telegraph
+
+  # 国际快讯
+  bbc_breaking:
+    name: BBC Breaking
+    type: rss
+    module: fetchers.rss
+    func: fetch_rss
+    flow: fast
+    tier: 1
+    feed_url: http://feeds.bbci.co.uk/news/rss.xml
+
+  # AI 垂直
+  kr36ai:
+    name: 36kr AI
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_36kr_ai
+    flow: fast
+    tier: 2
+
+  # 深度自媒体（搜狐号 JSON API）
+  mp_kazhike:
+    name: 数字生命卡兹克
+    type: sohu_api
+    module: fetchers.sohu
+    func: fetch_sohu_author
+    flow: deep
+    author_id: "121675819"
+
+  mp_qbitai:
+    name: 量子位
+    type: sohu_api
+    module: fetchers.sohu
+    func: fetch_sohu_author
+    flow: deep
+    author_id: "610300"
+
+  mp_liurun:
+    name: 刘润
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_liurun
+    flow: deep
+
+  # AI 官方博客
+  openai_blog:
+    name: OpenAI Blog
+    type: rss
+    module: fetchers.rss
+    func: fetch_rss
+    flow: deep
+    feed_url: https://openai.com/blog/rss.xml
+
+  huggingface:
+    name: HuggingFace Blog
+    type: rss
+    module: fetchers.rss
+    func: fetch_rss
+    flow: deep
+    feed_url: https://huggingface.co/blog/feed.xml
+
+# ── 去重配置 ──
+dedup:
+  l1_url_normalize: true
+  l2_title_similarity: 0.7
+  l2_max_items: 500          # 安全阀，防止 O(n²) 过慢
+  l3_cluster_similarity: 0.55
+  # L2 去重时优先保留这些源
+  l2_priority_sources:
+    - thepaper
+    - bbc_cn
+    - kr36ai
+    - jiemian
+    - yicai
+    - zaobao
+
+# ── 配额配置 ──
+quota:
+  fast:
+    max_items: 10
+    tiers:
+      1: { max: 7, label: "权威媒体" }
+      2: { max: 3, label: "AI垂直" }
+      3: { fill: true, label: "聚合站" }
+  deep:
+    max_items: 20   # 候选池，LLM 从中精选 3-8 条
+
+# ── 抓取配置 ──
+fetch:
+  timeout_connect: 15
+  timeout_read: 45
+  socket_timeout: 60
+  user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+# ── 推送配置 ──
+push:
+  fast:
+    schedule: "0 7,10,12,15,18,21 * * *"
+    timezone: Asia/Shanghai
+  deep:
+    schedule: "0 20 * * *"
+    timezone: Asia/Shanghai
