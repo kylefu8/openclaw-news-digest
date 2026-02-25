@@ -1,5 +1,7 @@
 """Tests for config validation."""
+
 import pytest
+
 from collect import validate_config
 
 

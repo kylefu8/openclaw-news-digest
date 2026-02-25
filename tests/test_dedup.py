@@ -1,6 +1,6 @@
 """Tests for dedup.py: make_event_key, L1/L2/L3 dedup."""
-import pytest
-from dedup import make_event_key, _extract_keywords, dedupe_l1_url, dedupe_l2_title, cluster_l3_events, UnionFind
+
+from dedup import UnionFind, _extract_keywords, cluster_l3_events, dedupe_l1_url, dedupe_l2_title, make_event_key
 from fetchers.common import NewsItem
 
 
@@ -9,6 +9,7 @@ def _item(title="Test", url="https://example.com/1", site_id="test", site_name="
 
 
 # ── make_event_key ──
+
 
 class TestMakeEventKey:
     def test_normal_title(self):
@@ -64,6 +65,7 @@ class TestExtractKeywords:
 
 # ── L1 URL dedup ──
 
+
 class TestDedupeL1:
     def test_exact_dup(self):
         items = [_item(url="https://a.com/1"), _item(title="B", url="https://a.com/1")]
@@ -83,28 +85,37 @@ class TestDedupeL1:
 
 # ── L2 title dedup ──
 
+
 class TestDedupeL2:
     def test_identical_titles(self):
-        items = [_item(title="央行宣布降息25个基点", url="https://a.com/1"),
-                 _item(title="央行宣布降息25个基点", url="https://a.com/2")]
+        items = [
+            _item(title="央行宣布降息25个基点", url="https://a.com/1"),
+            _item(title="央行宣布降息25个基点", url="https://a.com/2"),
+        ]
         result = dedupe_l2_title(items, threshold=0.7)
         assert len(result) == 1
 
     def test_similar_titles(self):
-        items = [_item(title="央行宣布降息25个基点利好股市", url="https://a.com/1"),
-                 _item(title="央行宣布降息25个基点提振信心", url="https://a.com/2")]
+        items = [
+            _item(title="央行宣布降息25个基点利好股市", url="https://a.com/1"),
+            _item(title="央行宣布降息25个基点提振信心", url="https://a.com/2"),
+        ]
         result = dedupe_l2_title(items, threshold=0.7)
         assert len(result) == 1
 
     def test_different_titles_kept(self):
-        items = [_item(title="央行宣布降息", url="https://a.com/1"),
-                 _item(title="美联储加息预期升温", url="https://a.com/2")]
+        items = [
+            _item(title="央行宣布降息", url="https://a.com/1"),
+            _item(title="美联储加息预期升温", url="https://a.com/2"),
+        ]
         result = dedupe_l2_title(items, threshold=0.7)
         assert len(result) == 2
 
     def test_priority_source_kept(self):
-        items = [_item(title="央行宣布降息25个基点", url="https://a.com/1", site_id="low"),
-                 _item(title="央行宣布降息25个基点", url="https://a.com/2", site_id="high")]
+        items = [
+            _item(title="央行宣布降息25个基点", url="https://a.com/1", site_id="low"),
+            _item(title="央行宣布降息25个基点", url="https://a.com/2", site_id="high"),
+        ]
         result = dedupe_l2_title(items, threshold=0.7, priority_sources={"high"})
         assert len(result) == 1
         assert result[0].site_id == "high"
@@ -112,28 +123,36 @@ class TestDedupeL2:
 
 # ── L3 event clustering ──
 
+
 class TestClusterL3:
     def test_same_event_clustered(self):
-        items = [_item(title="DeepSeek发布V3模型引发广泛关注", url="https://a.com/1", site_id="a"),
-                 _item(title="DeepSeek发布V3模型震动业界", url="https://b.com/2", site_id="b")]
+        items = [
+            _item(title="DeepSeek发布V3模型引发广泛关注", url="https://a.com/1", site_id="a"),
+            _item(title="DeepSeek发布V3模型震动业界", url="https://b.com/2", site_id="b"),
+        ]
         result = cluster_l3_events(items, threshold=0.55)
         assert len(result) == 1
         assert result[0].meta["multi_source_count"] == 2
 
     def test_different_events_not_clustered(self):
-        items = [_item(title="DeepSeek发布V3模型", url="https://a.com/1"),
-                 _item(title="美联储宣布加息五十个基点", url="https://b.com/2")]
+        items = [
+            _item(title="DeepSeek发布V3模型", url="https://a.com/1"),
+            _item(title="美联储宣布加息五十个基点", url="https://b.com/2"),
+        ]
         result = cluster_l3_events(items, threshold=0.55)
         assert len(result) == 2
 
     def test_source_priority(self):
-        items = [_item(title="DeepSeek发布V3模型引发广泛关注", url="https://a.com/1", site_id="low"),
-                 _item(title="DeepSeek发布V3模型震动业界", url="https://b.com/2", site_id="high")]
+        items = [
+            _item(title="DeepSeek发布V3模型引发广泛关注", url="https://a.com/1", site_id="low"),
+            _item(title="DeepSeek发布V3模型震动业界", url="https://b.com/2", site_id="high"),
+        ]
         result = cluster_l3_events(items, threshold=0.55, source_priority=["high", "low"])
         assert result[0].site_id == "high"
 
 
 # ── UnionFind ──
+
 
 class TestUnionFind:
     def test_initial_singletons(self):

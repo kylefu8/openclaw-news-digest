@@ -1,8 +1,9 @@
 """Tests for ranking.py: importance scoring and quota selection."""
-import pytest
-from ranking import rank_by_importance, quota_select, _importance_score
+
+from datetime import UTC, datetime
+
 from fetchers.common import NewsItem
-from datetime import datetime, timezone
+from ranking import _importance_score, quota_select
 
 
 def _item(site_id="test", title="Test", url="https://x.com/1", published_at=None, meta=None):
@@ -43,7 +44,7 @@ class TestImportanceScore:
         assert sa > sb  # 5×3=15 vs 1×3+3×2=9
 
     def test_freshness_bonus(self):
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         a = _item(site_id="tier3", published_at=now)
         b = _item(site_id="tier3", published_at=None)
         sa = _importance_score(a, _CFG)
@@ -58,8 +59,9 @@ class TestImportanceScore:
 
 class TestQuotaSelect:
     def test_respects_tier_caps(self):
-        items = ([_item(site_id="tier1", url=f"https://x.com/{i}") for i in range(10)]
-                 + [_item(site_id="tier2", url=f"https://y.com/{i}") for i in range(5)])
+        items = [_item(site_id="tier1", url=f"https://x.com/{i}") for i in range(10)] + [
+            _item(site_id="tier2", url=f"https://y.com/{i}") for i in range(5)
+        ]
         result = quota_select(items, _CFG, flow="fast")
         tier1_count = sum(1 for it in result if it.site_id == "tier1")
         tier2_count = sum(1 for it in result if it.site_id == "tier2")
@@ -69,8 +71,9 @@ class TestQuotaSelect:
 
     def test_fill_tier(self):
         """Tier3 with fill=true should take remaining budget."""
-        items = ([_item(site_id="tier1", url=f"https://x.com/{i}") for i in range(2)]
-                 + [_item(site_id="tier3", url=f"https://z.com/{i}") for i in range(10)])
+        items = [_item(site_id="tier1", url=f"https://x.com/{i}") for i in range(2)] + [
+            _item(site_id="tier3", url=f"https://z.com/{i}") for i in range(10)
+        ]
         result = quota_select(items, _CFG, flow="fast")
         assert len(result) == 5  # 2 tier1 + 3 tier3 fill
 

@@ -1,10 +1,13 @@
 """三级去重: L1 URL归一化, L2 标题相似度(分桶优化), L3 事件聚类。"""
+
 from __future__ import annotations
 
 import hashlib
 import logging
 import re
 from difflib import SequenceMatcher
+
+from fetchers.common import NewsItem, normalize_url
 
 log = logging.getLogger(__name__)
 
@@ -40,10 +43,11 @@ class UnionFind:
             clusters.setdefault(self.find(i), []).append(i)
         return clusters
 
-from fetchers.common import NewsItem, normalize_url
 
 # 中文停用词（用于 event_key 提取）
-_STOP_CHARS = frozenset("的了在是我有和人这中大为上个国不以到说时要就出会也你对生能而子那得于着下自之年过发后作里用道行所然家种事成方多经么去法学如都同现当没动面起看定天分还进好小部其些主样理心她本前开但因只从想实日军者可它与城做叫当于历又很外信好最近新将来已被")
+_STOP_CHARS = frozenset(
+    "的了在是我有和人这中大为上个国不以到说时要就出会也你对生能而子那得于着下自之年过发后作里用道行所然家种事成方多经么去法学如都同现当没动面起看定天分还进好小部其些主样理心她本前开但因只从想实日军者可它与城做叫当于历又很外信好最近新将来已被"
+)
 
 
 def _extract_keywords(title: str, max_kw: int = 6) -> list[str]:
@@ -56,11 +60,11 @@ def _extract_keywords(title: str, max_kw: int = 6) -> list[str]:
     keywords: list[str] = []
 
     # Latin/number words
-    for m in re.finditer(r'[a-zA-Z0-9]{2,}', title):
+    for m in re.finditer(r"[a-zA-Z0-9]{2,}", title):
         keywords.append(m.group().lower())
 
     # CJK bigrams
-    cjk_chars = [c for c in title if '\u4e00' <= c <= '\u9fff']
+    cjk_chars = [c for c in title if "\u4e00" <= c <= "\u9fff"]
     for i in range(len(cjk_chars) - 1):
         bg = cjk_chars[i] + cjk_chars[i + 1]
         # Skip bigrams where both chars are stopwords
@@ -186,7 +190,7 @@ def dedupe_l2_title(
 
 def _char_trigrams(text: str) -> set[str]:
     """Extract character trigrams from text for fast similarity pre-filtering."""
-    return {text[i:i+3] for i in range(len(text) - 2)} if len(text) >= 3 else {text}
+    return {text[i : i + 3] for i in range(len(text) - 2)} if len(text) >= 3 else {text}
 
 
 def _jaccard(a: set, b: set) -> float:
@@ -246,7 +250,9 @@ def cluster_l3_events(
             if sim >= threshold:
                 uf.union(i, j)
 
-    log.info(f"[L3] {n} items, {comparisons} checked, {jaccard_passed} to SeqMatcher (saved {comparisons - jaccard_passed})")
+    log.info(
+        f"[L3] {n} items, {comparisons} checked, {jaccard_passed} to SeqMatcher (saved {comparisons - jaccard_passed})"
+    )
 
     # Group by cluster root
     result: list[NewsItem] = []

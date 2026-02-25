@@ -1,13 +1,18 @@
 """中文媒体抓取: 澎湃、BBC中文、联合早报、第一财经、界面、36kr AI、刘润。"""
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import contextlib
+import logging
+from datetime import UTC, datetime
 from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
 
 from .common import NewsItem
+
+log = logging.getLogger(__name__)
 
 
 def _get(session: requests.Session, url: str, timeout=(15, 45)) -> requests.Response:
@@ -35,61 +40,108 @@ def _scrape_links(
         items: list[NewsItem] = []
         for a in soup.select(selector):
             title = a.get_text(strip=True)
-            href = a.get("href", "")
+            href = str(a.get("href", ""))
             if not title or len(title) < min_title_len or not href:
                 continue
             url = href if href.startswith("http") else urljoin(base, href)
             items.append(NewsItem(site_id=site_id, site_name=site_name, title=title, url=url))
         return items
-    except Exception:
+    except Exception as e:
+        log.debug("fetch failed: %s", e)
         return []
 
 
 # ── 各源配置（仅定义 page_url + selector，逻辑全部复用 _scrape_links）──
 
+
 def fetch_thepaper(session, *, site_id="thepaper", site_name="澎湃新闻", timeout=(15, 45)):
-    return _scrape_links(session, page_url="https://www.thepaper.cn/",
-                         selector="a[href*='newsDetail_forward']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.thepaper.cn/", timeout=timeout)
+    return _scrape_links(
+        session,
+        page_url="https://www.thepaper.cn/",
+        selector="a[href*='newsDetail_forward']",
+        site_id=site_id,
+        site_name=site_name,
+        base_url="https://www.thepaper.cn/",
+        timeout=timeout,
+    )
 
 
 def fetch_bbc_cn(session, *, site_id="bbc_cn", site_name="BBC中文", timeout=(15, 45)):
-    return _scrape_links(session, page_url="https://www.bbc.com/zhongwen/simp",
-                         selector="a[href*='articles/']", min_title_len=6,
-                         site_id=site_id, site_name=site_name, base_url="https://www.bbc.com", timeout=timeout)
+    return _scrape_links(
+        session,
+        page_url="https://www.bbc.com/zhongwen/simp",
+        selector="a[href*='articles/']",
+        min_title_len=6,
+        site_id=site_id,
+        site_name=site_name,
+        base_url="https://www.bbc.com",
+        timeout=timeout,
+    )
 
 
 def fetch_zaobao(session, *, site_id="zaobao", site_name="联合早报", timeout=(15, 45)):
-    return _scrape_links(session, page_url="https://www.zaobao.com/realtime",
-                         selector="a[href*='/news/'], a[href*='/realtime/']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.zaobao.com/", timeout=timeout)
+    return _scrape_links(
+        session,
+        page_url="https://www.zaobao.com/realtime",
+        selector="a[href*='/news/'], a[href*='/realtime/']",
+        site_id=site_id,
+        site_name=site_name,
+        base_url="https://www.zaobao.com/",
+        timeout=timeout,
+    )
 
 
 def fetch_yicai(session, *, site_id="yicai", site_name="第一财经", timeout=(15, 45)):
-    return _scrape_links(session, page_url="https://www.yicai.com/",
-                         selector="a[href*='/news/']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.yicai.com/", timeout=timeout)
+    return _scrape_links(
+        session,
+        page_url="https://www.yicai.com/",
+        selector="a[href*='/news/']",
+        site_id=site_id,
+        site_name=site_name,
+        base_url="https://www.yicai.com/",
+        timeout=timeout,
+    )
 
 
 def fetch_jiemian(session, *, site_id="jiemian", site_name="界面新闻", timeout=(15, 45)):
-    return _scrape_links(session, page_url="https://www.jiemian.com/",
-                         selector="a[href*='/article/']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.jiemian.com/", timeout=timeout)
+    return _scrape_links(
+        session,
+        page_url="https://www.jiemian.com/",
+        selector="a[href*='/article/']",
+        site_id=site_id,
+        site_name=site_name,
+        base_url="https://www.jiemian.com/",
+        timeout=timeout,
+    )
 
 
 def fetch_36kr_ai(session, *, site_id="kr36ai", site_name="36kr AI", timeout=(15, 45)):
-    return _scrape_links(session, page_url="https://36kr.com/information/AI/",
-                         selector="a[href*='/p/']",
-                         site_id=site_id, site_name=site_name, base_url="https://36kr.com/", timeout=timeout)
+    return _scrape_links(
+        session,
+        page_url="https://36kr.com/information/AI/",
+        selector="a[href*='/p/']",
+        site_id=site_id,
+        site_name=site_name,
+        base_url="https://36kr.com/",
+        timeout=timeout,
+    )
 
 
 def fetch_liurun(session, *, site_id="mp_liurun", site_name="刘润", timeout=(15, 45)):
-    return _scrape_links(session, page_url="https://qnmlgb.tech/authors/5ba86a45244d4e61c0c14c03",
-                         selector="a[href*='/articles/'], a[href*='/p/']", min_title_len=4,
-                         site_id=site_id, site_name=site_name, base_url="https://qnmlgb.tech", timeout=timeout)
+    return _scrape_links(
+        session,
+        page_url="https://qnmlgb.tech/authors/5ba86a45244d4e61c0c14c03",
+        selector="a[href*='/articles/'], a[href*='/p/']",
+        min_title_len=4,
+        site_id=site_id,
+        site_name=site_name,
+        base_url="https://qnmlgb.tech",
+        timeout=timeout,
+    )
 
 
 # ── JSON API 源 ──
+
 
 def fetch_toutiao_hot(
     session: requests.Session,
@@ -97,7 +149,6 @@ def fetch_toutiao_hot(
     site_id: str = "toutiao",
     site_name: str = "头条热榜",
     timeout: tuple[int, int] = (15, 45),
-
 ) -> list[NewsItem]:
     """Fetch Toutiao hot board via JSON API."""
     try:
@@ -116,7 +167,8 @@ def fetch_toutiao_hot(
                 continue
             items.append(NewsItem(site_id=site_id, site_name=site_name, title=title, url=url))
         return items
-    except Exception:
+    except Exception as e:
+        log.debug("fetch failed: %s", e)
         return []
 
 
@@ -126,7 +178,6 @@ def fetch_sina_roll(
     site_id: str = "sina_roll",
     site_name: str = "新浪滚动",
     timeout: tuple[int, int] = (15, 45),
-
 ) -> list[NewsItem]:
     """Fetch Sina rolling news via JSON API."""
     try:
@@ -144,11 +195,10 @@ def fetch_sina_roll(
                 continue
             pub = ""
             if entry.get("ctime"):
-                try:
-                    pub = datetime.fromtimestamp(int(entry["ctime"]), tz=timezone.utc).isoformat()
-                except Exception:
-                    pass
+                with contextlib.suppress(Exception):
+                    pub = datetime.fromtimestamp(int(entry["ctime"]), tz=UTC).isoformat()
             items.append(NewsItem(site_id=site_id, site_name=site_name, title=title, url=url, published_at=pub))
         return items
-    except Exception:
+    except Exception as e:
+        log.debug("fetch failed: %s", e)
         return []

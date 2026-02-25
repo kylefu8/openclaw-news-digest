@@ -1,13 +1,12 @@
 """Integration tests: full pipeline with mocked HTTP responses."""
+
 from __future__ import annotations
 
 import json
-import pytest
+
 import responses
-from pathlib import Path
 
-from collect import run_pipeline, load_config, format_output
-
+from collect import format_output, run_pipeline
 
 # ── Fixtures ──
 
@@ -69,34 +68,62 @@ FAKE_SINA_JSON = {
 FAST_TEST_CONFIG = {
     "sources": {
         "thepaper": {
-            "name": "澎湃新闻", "type": "scraper", "module": "fetchers.cn_media",
-            "func": "fetch_thepaper", "flow": "fast", "tier": 1,
+            "name": "澎湃新闻",
+            "type": "scraper",
+            "module": "fetchers.cn_media",
+            "func": "fetch_thepaper",
+            "flow": "fast",
+            "tier": 1,
         },
         "bbc_cn": {
-            "name": "BBC中文", "type": "scraper", "module": "fetchers.cn_media",
-            "func": "fetch_bbc_cn", "flow": "fast", "tier": 1,
+            "name": "BBC中文",
+            "type": "scraper",
+            "module": "fetchers.cn_media",
+            "func": "fetch_bbc_cn",
+            "flow": "fast",
+            "tier": 1,
         },
         "jiemian": {
-            "name": "界面新闻", "type": "scraper", "module": "fetchers.cn_media",
-            "func": "fetch_jiemian", "flow": "fast", "tier": 1,
+            "name": "界面新闻",
+            "type": "scraper",
+            "module": "fetchers.cn_media",
+            "func": "fetch_jiemian",
+            "flow": "fast",
+            "tier": 1,
         },
         "cls": {
-            "name": "财联社电报", "type": "rss", "module": "fetchers.rss",
-            "func": "fetch_rss", "flow": "fast", "tier": 1,
+            "name": "财联社电报",
+            "type": "rss",
+            "module": "fetchers.rss",
+            "func": "fetch_rss",
+            "flow": "fast",
+            "tier": 1,
             "feed_url": "https://mock-rss.test/cls",
         },
         "bbc_breaking": {
-            "name": "BBC Breaking", "type": "rss", "module": "fetchers.rss",
-            "func": "fetch_rss", "flow": "fast", "tier": 1,
+            "name": "BBC Breaking",
+            "type": "rss",
+            "module": "fetchers.rss",
+            "func": "fetch_rss",
+            "flow": "fast",
+            "tier": 1,
             "feed_url": "https://mock-rss.test/bbc",
         },
         "toutiao": {
-            "name": "头条热榜", "type": "json_api", "module": "fetchers.cn_media",
-            "func": "fetch_toutiao_hot", "flow": "fast", "tier": 3,
+            "name": "头条热榜",
+            "type": "json_api",
+            "module": "fetchers.cn_media",
+            "func": "fetch_toutiao_hot",
+            "flow": "fast",
+            "tier": 3,
         },
         "sina_roll": {
-            "name": "新浪滚动", "type": "json_api", "module": "fetchers.cn_media",
-            "func": "fetch_sina_roll", "flow": "fast", "tier": 3,
+            "name": "新浪滚动",
+            "type": "json_api",
+            "module": "fetchers.cn_media",
+            "func": "fetch_sina_roll",
+            "flow": "fast",
+            "tier": 3,
         },
     },
     "dedup": {
@@ -113,8 +140,10 @@ FAST_TEST_CONFIG = {
     },
     "state": {"ttl_days": 7},
     "fetch": {
-        "timeout_connect": 5, "timeout_read": 10,
-        "socket_timeout": 15, "max_workers": 4,
+        "timeout_connect": 5,
+        "timeout_read": 10,
+        "socket_timeout": 15,
+        "max_workers": 4,
         "user_agent": "test-agent",
     },
 }
@@ -125,17 +154,16 @@ def _register_mocks():
     responses.add(responses.GET, "https://www.thepaper.cn/", body=FAKE_HTML_THEPAPER)
     responses.add(responses.GET, "https://www.bbc.com/zhongwen/simp", body=FAKE_HTML_BBC_CN)
     responses.add(responses.GET, "https://www.jiemian.com/", body=FAKE_HTML_JIEMIAN)
-    responses.add(responses.GET, "https://mock-rss.test/cls", body=FAKE_RSS_CLS,
-                  content_type="application/xml")
-    responses.add(responses.GET, "https://mock-rss.test/bbc", body=FAKE_RSS_BBC_BREAKING,
-                  content_type="application/xml")
-    responses.add(responses.GET, "https://www.toutiao.com/hot-event/hot-board/",
-                  json=FAKE_TOUTIAO_JSON)
-    responses.add(responses.GET, "https://feed.mix.sina.com.cn/api/roll/get",
-                  json=FAKE_SINA_JSON)
+    responses.add(responses.GET, "https://mock-rss.test/cls", body=FAKE_RSS_CLS, content_type="application/xml")
+    responses.add(
+        responses.GET, "https://mock-rss.test/bbc", body=FAKE_RSS_BBC_BREAKING, content_type="application/xml"
+    )
+    responses.add(responses.GET, "https://www.toutiao.com/hot-event/hot-board/", json=FAKE_TOUTIAO_JSON)
+    responses.add(responses.GET, "https://feed.mix.sina.com.cn/api/roll/get", json=FAKE_SINA_JSON)
 
 
 # ── Tests ──
+
 
 class TestFullPipeline:
     """End-to-end pipeline tests with mocked HTTP."""
@@ -178,11 +206,12 @@ class TestFullPipeline:
 
         # Mark ALL pipeline items (not just selected) as pushed
         # In reality openclaw_digest.py marks the output items
-        r1["push_state"].mark_batch([
-            {"item_id": it.item_id, "url": it.url, "title": it.title,
-             "event_key": it.meta.get("event_key", "")}
-            for it in r1["items"]
-        ])
+        r1["push_state"].mark_batch(
+            [
+                {"item_id": it.item_id, "url": it.url, "title": it.title, "event_key": it.meta.get("event_key", "")}
+                for it in r1["items"]
+            ]
+        )
 
         # Second run — same mock data, pushed items should be gone
         _register_mocks()
@@ -198,8 +227,9 @@ class TestFullPipeline:
     def test_quota_respects_tier_cap(self, tmp_path):
         _register_mocks()
         result = run_pipeline(FAST_TEST_CONFIG, flow="fast", state_dir=str(tmp_path))
-        tier1_count = sum(1 for it in result["items"]
-                         if FAST_TEST_CONFIG["sources"].get(it.site_id, {}).get("tier") == 1)
+        tier1_count = sum(
+            1 for it in result["items"] if FAST_TEST_CONFIG["sources"].get(it.site_id, {}).get("tier") == 1
+        )
         assert tier1_count <= 4  # tier 1 cap
 
     @responses.activate
@@ -235,11 +265,12 @@ class TestFullPipeline:
         _register_mocks()
         result = run_pipeline(FAST_TEST_CONFIG, flow="fast", state_dir=str(tmp_path))
         # State file is created when items are marked as pushed
-        result["push_state"].mark_batch([
-            {"item_id": it.item_id, "url": it.url, "title": it.title,
-             "event_key": it.meta.get("event_key", "")}
-            for it in result["items"]
-        ])
+        result["push_state"].mark_batch(
+            [
+                {"item_id": it.item_id, "url": it.url, "title": it.title, "event_key": it.meta.get("event_key", "")}
+                for it in result["items"]
+            ]
+        )
         state_path = tmp_path / ".state.fast.json"
         assert state_path.exists()
 
@@ -249,14 +280,12 @@ class TestFullPipeline:
         responses.add(responses.GET, "https://www.thepaper.cn/", status=500)
         responses.add(responses.GET, "https://www.bbc.com/zhongwen/simp", body=FAKE_HTML_BBC_CN)
         responses.add(responses.GET, "https://www.jiemian.com/", body=FAKE_HTML_JIEMIAN)
-        responses.add(responses.GET, "https://mock-rss.test/cls", body=FAKE_RSS_CLS,
-                      content_type="application/xml")
-        responses.add(responses.GET, "https://mock-rss.test/bbc", body=FAKE_RSS_BBC_BREAKING,
-                      content_type="application/xml")
-        responses.add(responses.GET, "https://www.toutiao.com/hot-event/hot-board/",
-                      json=FAKE_TOUTIAO_JSON)
-        responses.add(responses.GET, "https://feed.mix.sina.com.cn/api/roll/get",
-                      json=FAKE_SINA_JSON)
+        responses.add(responses.GET, "https://mock-rss.test/cls", body=FAKE_RSS_CLS, content_type="application/xml")
+        responses.add(
+            responses.GET, "https://mock-rss.test/bbc", body=FAKE_RSS_BBC_BREAKING, content_type="application/xml"
+        )
+        responses.add(responses.GET, "https://www.toutiao.com/hot-event/hot-board/", json=FAKE_TOUTIAO_JSON)
+        responses.add(responses.GET, "https://feed.mix.sina.com.cn/api/roll/get", json=FAKE_SINA_JSON)
 
         # Should not raise
         result = run_pipeline(FAST_TEST_CONFIG, flow="fast", state_dir=str(tmp_path))

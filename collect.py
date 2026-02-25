@@ -9,6 +9,7 @@ openclaw-news-digest: 多源新闻聚合引擎。
     python collect.py --config custom.yaml     # 指定配置文件
     python collect.py --state-dir .            # State 文件目录（默认当前目录）
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,20 +27,21 @@ from typing import Any
 import requests
 import yaml
 
+from dedup import cluster_l3_events, dedupe_l1_url, dedupe_l2_title
 from fetchers.common import NewsItem, utc_now_iso
-from dedup import dedupe_l1_url, dedupe_l2_title, cluster_l3_events
+from health import is_circuit_open, load_health, record_empty, record_error, record_success, save_health
+from ranking import quota_select, rank_by_importance
 from state import PushState
-from ranking import rank_by_importance, quota_select
-from health import load_health, save_health, record_success, record_empty, record_error
 
 log = logging.getLogger("news-digest")
 
 
 # ── Config ──
 
+
 def load_config(path: str = "config.yaml") -> dict:
-    with open(path, "r", encoding="utf-8") as f:
-        cfg = yaml.safe_load(f)
+    with open(path, encoding="utf-8") as f:
+        cfg: dict = yaml.safe_load(f)
     validate_config(cfg)
     return cfg
 
@@ -59,7 +61,7 @@ def validate_config(cfg: dict) -> None:
             if not hasattr(mod, src["func"]):
                 raise ValueError(f"config: source '{sid}': {src['module']}.{src['func']} not found")
         except ImportError as e:
-            raise ValueError(f"config: source '{sid}': cannot import {src['module']}: {e}")
+            raise ValueError(f"config: source '{sid}': cannot import {src['module']}: {e}") from e
 
 
 def _build_session(cfg: dict) -> requests.Session:
@@ -69,6 +71,7 @@ def _build_session(cfg: dict) -> requests.Session:
 
 
 # ── Fetch ──
+
 
 @dataclass
 class FetchResult:
@@ -80,8 +83,12 @@ class FetchResult:
 
 
 def fetch_source(
-    session: requests.Session, sid: str, src: dict, cfg: dict,
-    retries: int = 1, backoff: float = 2.0,
+    session: requests.Session,
+    sid: str,
+    src: dict,
+    cfg: dict,
+    retries: int = 1,
+    backoff: float = 2.0,
 ) -> list[NewsItem]:
     """Dynamically call the configured fetcher function for a source.
 
@@ -102,11 +109,12 @@ def fetch_source(
     last_err: Exception | None = None
     for attempt in range(1 + retries):
         try:
-            return func(session, **kwargs)
+            result: list[NewsItem] = func(session, **kwargs)
+            return result
         except Exception as e:
             last_err = e
             if attempt < retries:
-                time.sleep(backoff * (2 ** attempt))
+                time.sleep(backoff * (2**attempt))
     raise last_err  # type: ignore[misc]
 
 
@@ -122,13 +130,23 @@ def collect_all(
     socket.setdefaulttimeout(cfg.get("fetch", {}).get("socket_timeout", 60))
 
     sources = cfg.get("sources", {})
-    active = {sid: src for sid, src in sources.items()
-              if not flow or src.get("flow") == flow}
+    active = {sid: src for sid, src in sources.items() if not flow or src.get("flow") == flow}
 
     health = load_health(health_path)
     alerts: list[dict] = []
     all_items: list[NewsItem] = []
     max_workers = cfg.get("fetch", {}).get("max_workers", 8)
+
+    # Filter out circuit-broken sources
+    cb_skipped: list[str] = []
+    fetch_active: dict[str, dict] = {}
+    for sid, src in active.items():
+        if is_circuit_open(health, sid):
+            cb_skipped.append(sid)
+        else:
+            fetch_active[sid] = src
+    if cb_skipped:
+        log.info(f"circuit breaker: skipping {cb_skipped}")
 
     def _fetch_one(sid: str, src: dict) -> FetchResult:
         # Per-thread session for thread safety
@@ -141,8 +159,7 @@ def collect_all(
             return FetchResult(sid, src, [], e, time.time() - t0)
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {pool.submit(_fetch_one, sid, src): sid
-                   for sid, src in active.items()}
+        futures = {pool.submit(_fetch_one, sid, src): sid for sid, src in fetch_active.items()}
 
         for fut in as_completed(futures, timeout=cfg.get("fetch", {}).get("pool_timeout", 120)):
             r = fut.result()
@@ -174,6 +191,7 @@ def collect_all(
 
 
 # ── Pipeline ──
+
 
 def run_dedup(items: list[NewsItem], cfg: dict) -> list[NewsItem]:
     """Apply L1 URL + L2 title dedup."""
@@ -211,8 +229,7 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
 
     # Fetch
     log.info(f"fetching sources (flow={flow_label})...")
-    items, alerts = collect_all(cfg, flow=flow,
-                                health_path=str(Path(state_dir) / "source_health.json"))
+    items, alerts = collect_all(cfg, flow=flow, health_path=str(Path(state_dir) / "source_health.json"))
     log.info(f"raw: {len(items)} items")
 
     if alerts:
@@ -228,8 +245,7 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
     items.sort(key=lambda x: x.published_at or "", reverse=True)
     dedup_cfg = cfg.get("dedup", {})
     prio = dedup_cfg.get("l2_priority_sources", [])
-    items = cluster_l3_events(items, threshold=dedup_cfg.get("l3_cluster_similarity", 0.55),
-                              source_priority=prio)
+    items = cluster_l3_events(items, threshold=dedup_cfg.get("l3_cluster_similarity", 0.55), source_priority=prio)
 
     # Rank (after L3 so multi_source_count is available)
     items = rank_by_importance(items, cfg)
@@ -250,6 +266,7 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
 
 
 # ── Output ──
+
 
 def format_output(result: dict, fmt: str = "json", output_path: str = "data/latest.json") -> str:
     """Format pipeline result as JSON file or plain text."""
@@ -286,6 +303,7 @@ def format_output(result: dict, fmt: str = "json", output_path: str = "data/late
 
 # ── CLI ──
 
+
 def main():
     ap = argparse.ArgumentParser(description="openclaw-news-digest collector")
     ap.add_argument("--config", default="config.yaml", help="Path to config.yaml")
@@ -314,11 +332,12 @@ def main():
 
     if args.mark_pushed:
         ps = result["push_state"]
-        ps.mark_batch([
-            {"item_id": it.item_id, "url": it.url, "title": it.title,
-             "event_key": it.meta.get("event_key", "")}
-            for it in result["items"]
-        ])
+        ps.mark_batch(
+            [
+                {"item_id": it.item_id, "url": it.url, "title": it.title, "event_key": it.meta.get("event_key", "")}
+                for it in result["items"]
+            ]
+        )
         log.info(f"marked {len(result['items'])} items as pushed")
 
     log.info(f"done: {len(result['items'])} items output")

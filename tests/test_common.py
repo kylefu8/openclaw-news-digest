@@ -1,9 +1,9 @@
 """Tests for fetchers/common.py: clean_title, normalize_url, NewsItem."""
-import pytest
-from fetchers.common import clean_title, normalize_url, NewsItem
 
+from fetchers.common import NewsItem, clean_title, normalize_url
 
 # ── clean_title ──
+
 
 class TestCleanTitle:
     def test_empty(self):
@@ -47,6 +47,7 @@ class TestCleanTitle:
 
 # ── normalize_url ──
 
+
 class TestNormalizeUrl:
     def test_strip_utm(self):
         url = "https://example.com/article?id=1&utm_source=twitter&utm_medium=social"
@@ -79,6 +80,7 @@ class TestNormalizeUrl:
 
 
 # ── NewsItem ──
+
 
 class TestNewsItem:
     def test_auto_clean_title(self):

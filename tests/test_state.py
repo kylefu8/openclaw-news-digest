@@ -1,8 +1,10 @@
 """Tests for state.py: PushState with TTL and event tracking."""
+
 import json
 import time
+
 import pytest
-from pathlib import Path
+
 from state import PushState
 
 
@@ -39,10 +41,12 @@ class TestPushState:
 
     def test_mark_batch(self, state_path):
         ps = PushState(state_path)
-        ps.mark_batch([
-            {"item_id": "a", "url": "https://a.com", "title": "A", "event_key": "e1"},
-            {"item_id": "b", "url": "https://b.com", "title": "B", "event_key": "e2"},
-        ])
+        ps.mark_batch(
+            [
+                {"item_id": "a", "url": "https://a.com", "title": "A", "event_key": "e1"},
+                {"item_id": "b", "url": "https://b.com", "title": "B", "event_key": "e2"},
+            ]
+        )
         assert ps.is_seen("a")
         assert ps.is_seen("b")
         assert ps.is_event_seen("e1")

@@ -1,4 +1,5 @@
 """State management: track pushed items with TTL-based auto-cleanup."""
+
 from __future__ import annotations
 
 import json
@@ -35,7 +36,7 @@ class PushState:
                 elif isinstance(raw, dict):
                     # Migrate from v1 (flat url set or old format)
                     self._data = {}
-                    for k, v in raw.items():
+                    for k, _v in raw.items():
                         if k in ("version", "items"):
                             continue
                         self._data[k] = {"url": k, "pushed_at": time.time()}
@@ -51,10 +52,7 @@ class PushState:
         """Remove entries older than TTL."""
         cutoff = time.time() - self.ttl_seconds
         before = len(self._data)
-        self._data = {
-            k: v for k, v in self._data.items()
-            if v.get("pushed_at", 0) > cutoff
-        }
+        self._data = {k: v for k, v in self._data.items() if v.get("pushed_at", 0) > cutoff}
         removed = before - len(self._data)
         if removed > 0:
             self._save()

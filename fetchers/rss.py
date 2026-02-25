@@ -1,12 +1,16 @@
 """Generic RSS/Atom fetcher using feedparser."""
+
 from __future__ import annotations
 
-import feedparser
-from datetime import datetime, timezone
+import logging
+from datetime import UTC, datetime
 
+import feedparser
 import requests
 
 from .common import NewsItem
+
+log = logging.getLogger(__name__)
 
 
 def fetch_rss(
@@ -18,7 +22,6 @@ def fetch_rss(
     fallback_urls: list[str] | None = None,
     timeout: tuple[int, int] = (15, 45),
     max_items: int = 50,
-
 ) -> list[NewsItem]:
     """Fetch items from an RSS/Atom feed, with optional fallback URLs."""
     urls = [feed_url] + (fallback_urls or [])
@@ -36,16 +39,19 @@ def fetch_rss(
                 if not title or not link:
                     continue
                 pub = _parse_time(entry)
-                items.append(NewsItem(
-                    site_id=site_id,
-                    site_name=site_name,
-                    title=title,
-                    url=link,
-                    published_at=pub,
-                ))
+                items.append(
+                    NewsItem(
+                        site_id=site_id,
+                        site_name=site_name,
+                        title=title,
+                        url=link,
+                        published_at=pub,
+                    )
+                )
             if items:
                 return items
-        except Exception:
+        except Exception as e:
+            log.debug("feed failed: %s", e)
             continue
     return []
 
@@ -56,7 +62,7 @@ def _parse_time(entry) -> str | None:
         tp = entry.get(key)
         if tp:
             try:
-                dt = datetime(*tp[:6], tzinfo=timezone.utc)
+                dt = datetime(*tp[:6]).replace(tzinfo=UTC)
                 return dt.isoformat()
             except Exception:
                 pass

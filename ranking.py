@@ -1,9 +1,10 @@
 """Importance scoring and tier-based quota selection."""
+
 from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fetchers.common import NewsItem
 
@@ -28,7 +29,7 @@ def _importance_score(item: NewsItem, cfg: dict) -> float:
         try:
             pub = datetime.fromisoformat(item.published_at)
             if pub.tzinfo is None:
-                pub = pub.replace(tzinfo=timezone.utc)
+                pub = pub.replace(tzinfo=UTC)
             age_hours = (time.time() - pub.timestamp()) / 3600
             if age_hours < 1:
                 freshness = 3
