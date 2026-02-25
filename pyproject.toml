@@ -18,6 +18,13 @@ dev = [
 
 [project.scripts]
 news-digest = "collect:main"
+
+[tool.setuptools.packages.find]
+include = ["fetchers*"]
+
+[tool.setuptools]
+py-modules = ["collect", "dedup", "ranking", "health", "state", "push_log"]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 120

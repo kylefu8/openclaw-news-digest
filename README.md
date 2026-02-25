@@ -59,7 +59,7 @@
 |------|-----|------|
 | AI 深度 | 数字生命卡兹克 | 搜狐号 JSON API |
 | AI 深度 | 量子位 | 搜狐号 JSON API |
-| 自媒体 | 刘润 | HTML scrape |
+| 自媒体 | 刘润 | 搜狐号 JSON API |
 | AI 官方 | OpenAI Blog | RSS |
 | AI 官方 | HuggingFace Blog | RSS |
 | 国际财经 | FT中文网 | RSS |
@@ -74,7 +74,7 @@
 ### 1. 安装
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/openclaw-news-digest.git
+git clone https://github.com/kylefu8/openclaw-news-digest.git
 cd openclaw-news-digest
 bash setup.sh
 ```
