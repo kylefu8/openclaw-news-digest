@@ -115,22 +115,144 @@ python collect.py --flow fast --format json --output data/latest_fast.json --sta
    openclaw cron add --file cron_templates/deep_digest.json
    ```
 
-### 4. 自定义源
+## 定制化
 
-编辑 `config.yaml`：
+所有配置集中在 `config.yaml`，无需改代码。
+
+### 添加/删除新闻源
 
 ```yaml
+# config.yaml → sources 下添加
 sources:
   my_new_source:
     name: 我的新源
-    type: scraper          # scraper / rss / api
+    type: scraper          # scraper / rss / sohu_api / json_api
     module: fetchers.cn_media
-    func: fetch_my_source
-    flow: fast             # fast / deep
+    func: fetch_my_source  # 对应 Python 函数名
+    flow: fast             # fast（快讯）/ deep（深度）
     tier: 2                # 1=优先 2=补充 3=填满
 ```
 
-然后在 `fetchers/` 中实现对应的 `fetch_my_source()` 函数，返回 `list[NewsItem]`。
+**四种源类型：**
+- `scraper`：HTML 页面解析，需要写对应的 fetch 函数
+- `rss`：RSS/Atom 订阅，只需填 `feed_url`（+ 可选 `fallback_urls`）
+- `sohu_api`：搜狐号 JSON API，只需填 `author_id`
+- `json_api`：头条/新浪等 JSON 接口，需要写对应的 fetch 函数
+
+**最简方式——添加 RSS 源（零代码）：**
+```yaml
+  my_rss_source:
+    name: 某某博客
+    type: rss
+    module: fetchers.rss
+    func: fetch_rss
+    flow: deep
+    feed_url: https://example.com/feed.xml
+    fallback_urls:            # 可选：主 URL 失败时的备用
+      - https://mirror.example.com/feed.xml
+```
+
+**添加搜狐号（零代码）：**
+```yaml
+  mp_someone:
+    name: 某搜狐号
+    type: sohu_api
+    module: fetchers.sohu
+    func: fetch_sohu_author
+    flow: deep
+    author_id: "123456"      # 搜狐号作者 ID
+```
+
+**添加自定义 scraper：**
+1. 在 `fetchers/` 中写函数，签名 `def fetch_xxx(session, *, site_id, site_name, timeout) -> list[NewsItem]`
+2. 在 config.yaml 中注册
+
+删除源：直接删掉对应的 yaml 条目即可。
+
+### 调整配额
+
+```yaml
+quota:
+  fast:
+    max_items: 10            # 每轮推送条数（改为 15 就推 15 条）
+    tiers:
+      1: { max: 7, label: "权威媒体" }    # Tier 1 最多占 7 条
+      2: { max: 3, label: "AI垂直" }      # Tier 2 最多占 3 条
+      3: { fill: true, label: "热搜/滚动" } # Tier 3 补满剩余
+  deep:
+    max_items: 20            # 深度候选池大小（LLM 从中精选 3-8 条）
+```
+
+### 调整去重阈值
+
+```yaml
+dedup:
+  l2_title_similarity: 0.7   # 标题相似度阈值（调低=更激进去重）
+  l2_max_items: 500           # L2 安全阀（防止 O(n²) 过慢）
+  l3_cluster_similarity: 0.55 # 事件聚类阈值（调低=更多新闻被合并）
+  l2_priority_sources:        # 去重冲突时优先保留这些源
+    - xinhua
+    - thepaper
+    - bbc_cn
+```
+
+### 调整抓取参数
+
+```yaml
+fetch:
+  timeout_connect: 15        # 连接超时（秒）
+  timeout_read: 45           # 读取超时（秒）
+  socket_timeout: 60         # Socket 超时（秒）
+  user_agent: "Mozilla/5.0 ..."  # 自定义 UA
+```
+
+### 调整推送状态
+
+```yaml
+state:
+  ttl_days: 7                # 推送记录保留天数（超期自动清理，避免 state 文件膨胀）
+```
+
+### 调整推送时间
+
+```yaml
+push:
+  fast:
+    schedule: "0 7,10,12,15,18,21 * * *"  # cron 表达式
+    timezone: Asia/Shanghai
+  deep:
+    schedule: "0 20 * * *"
+    timezone: Asia/Shanghai
+```
+
+修改后需同步更新 OpenClaw cron job 的 schedule（config.yaml 中的 push 配置仅作参考记录，实际调度由 OpenClaw cron 控制）。
+
+### 突发事件检测
+
+```bash
+# 检查是否有 ≥4 家媒体同时报道的事件
+python collect.py --flow fast --check-breaking --breaking-threshold 4
+```
+
+可集成到 OpenClaw heartbeat 中，实现突发事件即时推送。
+
+### 修改排序公式
+
+编辑 `ranking.py` 中的 `score_item()` 函数：
+
+```python
+# 当前公式
+score = multi_source_count * 3 + tier_weight * 2 + freshness
+```
+
+### Circuit Breaker 参数
+
+编辑 `health.py` 中的常量：
+
+```python
+CB_THRESHOLD = 5     # 连续失败次数触发熔断
+CB_COOLDOWN = 3600   # 熔断冷却时间（秒，默认 1 小时）
+```
 
 ## CLI 参数
 
