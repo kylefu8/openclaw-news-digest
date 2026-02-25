@@ -127,18 +127,6 @@ def fetch_36kr_ai(session, *, site_id="kr36ai", site_name="36kr AI", timeout=(15
     )
 
 
-def fetch_liurun(session, *, site_id="mp_liurun", site_name="刘润", timeout=(15, 45)):
-    return _scrape_links(
-        session,
-        page_url="https://qnmlgb.tech/authors/5ba86a45244d4e61c0c14c03",
-        selector="a[href*='/articles/'], a[href*='/p/']",
-        min_title_len=4,
-        site_id=site_id,
-        site_name=site_name,
-        base_url="https://qnmlgb.tech",
-        timeout=timeout,
-    )
-
 
 # ── JSON API 源 ──
 

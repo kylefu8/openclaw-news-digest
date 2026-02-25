@@ -131,10 +131,11 @@ sources:
 
   mp_liurun:
     name: 刘润
-    type: scraper
-    module: fetchers.cn_media
-    func: fetch_liurun
+    type: sohu_api
+    module: fetchers.sohu
+    func: fetch_sohu_author
     flow: deep
+    author_id: "117018"
 
   # AI 官方博客
   openai_blog:
