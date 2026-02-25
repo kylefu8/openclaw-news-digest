@@ -6,11 +6,11 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
-from .common import NewsItem, BROWSER_UA
+from .common import NewsItem
 
 
 def _get(session: requests.Session, url: str, timeout=(15, 45)) -> requests.Response:
-    r = session.get(url, headers={"User-Agent": BROWSER_UA}, timeout=timeout)
+    r = session.get(url, timeout=timeout)
     r.raise_for_status()
     return r
 

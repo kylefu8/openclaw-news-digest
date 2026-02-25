@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import requests
-from .common import NewsItem, BROWSER_UA
+from .common import NewsItem
 
 
 def fetch_sohu_author(
@@ -13,6 +13,7 @@ def fetch_sohu_author(
     author_id: str,
     timeout: tuple[int, int] = (15, 45),
     max_items: int = 20,
+    **_kw,
 ) -> list[NewsItem]:
     """Fetch articles from Sohu MP author via JSON API (v2.sohu.com)."""
     api_url = (
@@ -20,7 +21,7 @@ def fetch_sohu_author(
         f"{author_id}?pageNum=1&pageSize={max_items}"
     )
     try:
-        r = session.get(api_url, headers={"User-Agent": BROWSER_UA}, timeout=timeout)
+        r = session.get(api_url, timeout=timeout)
         r.raise_for_status()
         data = r.json()
         items: list[NewsItem] = []

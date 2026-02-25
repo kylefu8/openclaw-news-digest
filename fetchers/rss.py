@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 import requests
 
-from .common import NewsItem, BROWSER_UA
+from .common import NewsItem
 
 
 def fetch_rss(
@@ -18,12 +18,13 @@ def fetch_rss(
     fallback_urls: list[str] | None = None,
     timeout: tuple[int, int] = (15, 45),
     max_items: int = 50,
+    **_kw,
 ) -> list[NewsItem]:
     """Fetch items from an RSS/Atom feed, with optional fallback URLs."""
     urls = [feed_url] + (fallback_urls or [])
     for url in urls:
         try:
-            r = session.get(url, headers={"User-Agent": BROWSER_UA}, timeout=timeout)
+            r = session.get(url, timeout=timeout)
             r.raise_for_status()
             feed = feedparser.parse(r.content)
             if not feed.entries:
