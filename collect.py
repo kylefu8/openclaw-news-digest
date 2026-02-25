@@ -216,7 +216,25 @@ def filter_seen(items: list[NewsItem], push_state: PushState) -> list[NewsItem]:
     return out
 
 
-def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: int = 0) -> dict:
+def _filter_by_max_age(items: list[NewsItem], max_age_days: int) -> list[NewsItem]:
+    """Drop items older than max_age_days based on published_at."""
+    from datetime import datetime, timedelta, timezone
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    cutoff_iso = cutoff.isoformat()
+    out: list[NewsItem] = []
+    dropped = 0
+    for it in items:
+        if it.published_at and it.published_at < cutoff_iso:
+            dropped += 1
+            continue
+        out.append(it)
+    if dropped:
+        log.info(f"max_age filter: dropped {dropped} items older than {max_age_days}d")
+    return out
+
+
+def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: int = 0, max_age_days: int = 0) -> dict:
     """Core pipeline: fetch → dedup → cluster → rank → filter → quota."""
     flow_label = flow or "all"
     state_path = Path(state_dir) / f".state.{flow_label}.json"
@@ -229,6 +247,10 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
     items, alerts = collect_all(cfg, flow=flow, health_path=str(Path(state_dir) / "source_health.json"))
     log.info(f"raw: {len(items)} items")
     raw_count = len(items)
+
+    # Max age filter (before dedup for efficiency)
+    if max_age_days > 0:
+        items = _filter_by_max_age(items, max_age_days)
 
     if alerts:
         log.warning(f"⚠️ {len(alerts)} source alert(s)")
@@ -321,6 +343,7 @@ def main():
     ap.add_argument("--mark-pushed", action="store_true", help="Mark items as pushed")
     ap.add_argument("--check-breaking", action="store_true", help="Check for breaking news (multi_source >= threshold)")
     ap.add_argument("--breaking-threshold", type=int, default=4, help="Min multi_source_count for breaking")
+    ap.add_argument("--max-age", type=int, default=0, help="Max age in days (0=no limit, drop items with published_at older than N days)")
     ap.add_argument("--verbose", "-v", action="store_true", help="Debug logging")
     args = ap.parse_args()
 
@@ -357,7 +380,7 @@ def main():
             print("NO_BREAKING")
         return
 
-    result = run_pipeline(cfg, flow=flow, state_dir=args.state_dir, max_items=args.max_items)
+    result = run_pipeline(cfg, flow=flow, state_dir=args.state_dir, max_items=args.max_items, max_age_days=args.max_age)
     text = format_output(result, fmt=args.format, output_path=args.output)
     print(text)
 
