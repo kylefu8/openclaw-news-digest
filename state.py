@@ -23,6 +23,7 @@ class PushState:
         self.path = Path(path)
         self.ttl_seconds = ttl_days * 86400
         self._data: dict[str, dict] = {}
+        self._event_index: set[str] = set()  # O(1) event_key lookup
         self._load()
 
     def _load(self):
@@ -41,6 +42,10 @@ class PushState:
             except Exception:
                 self._data = {}
         self._cleanup()
+        self._rebuild_event_index()
+
+    def _rebuild_event_index(self):
+        self._event_index = {v["event_key"] for v in self._data.values() if v.get("event_key")}
 
     def _cleanup(self):
         """Remove entries older than TTL."""
@@ -64,10 +69,10 @@ class PushState:
         return item_id in self._data
 
     def is_event_seen(self, event_key: str) -> bool:
-        """Check if an event (by L3 cluster key) was already pushed."""
+        """Check if an event (by L3 cluster key) was already pushed. O(1)."""
         if not event_key:
             return False
-        return any(v.get("event_key") == event_key for v in self._data.values())
+        return event_key in self._event_index
 
     def mark_pushed(self, item_id: str, url: str = "", title: str = "", event_key: str = ""):
         self._data[item_id] = {
@@ -76,6 +81,8 @@ class PushState:
             "pushed_at": time.time(),
             "event_key": event_key,
         }
+        if event_key:
+            self._event_index.add(event_key)
         self._save()
 
     def mark_batch(self, items: list[dict]):
@@ -89,6 +96,7 @@ class PushState:
                 "event_key": it.get("event_key", ""),
             }
         self._save()
+        self._rebuild_event_index()
 
     @property
     def size(self) -> int:

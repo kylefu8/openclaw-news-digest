@@ -224,6 +224,90 @@ def filter_seen(items: list[NewsItem], push_state: PushState) -> list[NewsItem]:
     return out
 
 
+def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: int = 0) -> dict:
+    """Core pipeline: fetch → dedup → cluster → filter → quota → output dict.
+
+    Returns dict with keys: items, alerts, push_state, flow.
+    """
+    # Load push state (per-flow)
+    flow_label = flow or "all"
+    state_path = Path(state_dir) / f".state.{flow_label}.json"
+    ttl_days = cfg.get("state", {}).get("ttl_days", 7)
+    push_state = PushState(state_path, ttl_days=ttl_days)
+    print(f"[state] {state_path}: {push_state.size} tracked items (TTL={ttl_days}d)", file=sys.stderr)
+
+    # Fetch
+    print(f"[collect] fetching sources (flow={flow_label})...", file=sys.stderr)
+    items, alerts = collect_all(cfg, flow=flow,
+                                health_path=str(Path(state_dir) / "source_health.json"))
+    print(f"[collect] raw: {len(items)} items", file=sys.stderr)
+
+    if alerts:
+        print(f"[health] ⚠️  {len(alerts)} source alert(s):", file=sys.stderr)
+        for a in alerts:
+            print(f"  {a['msg']}", file=sys.stderr)
+
+    # Dedup L1 + L2
+    items = run_dedup(items, cfg)
+    print(f"[collect] after dedup: {len(items)} items", file=sys.stderr)
+
+    # Sort by published_at desc
+    items.sort(key=lambda x: x.published_at or "", reverse=True)
+
+    # L3 clustering
+    dedup_cfg = cfg.get("dedup", {})
+    prio = dedup_cfg.get("l2_priority_sources", [])
+    items = cluster_l3_events(items, threshold=dedup_cfg.get("l3_cluster_similarity", 0.55), source_priority=prio)
+
+    # Cross-cycle dedup
+    before_filter = len(items)
+    items = filter_seen(items, push_state)
+    if before_filter != len(items):
+        print(f"[state] filtered {before_filter - len(items)} already-pushed items", file=sys.stderr)
+
+    # Quota
+    if flow:
+        items = quota_select(items, cfg, flow=flow)
+
+    if max_items > 0:
+        items = items[:max_items]
+
+    return {"items": items, "alerts": alerts, "push_state": push_state, "flow": flow_label}
+
+
+def format_output(result: dict, fmt: str = "json", output_path: str = "data/latest.json") -> str:
+    """Format pipeline result as JSON or text. Returns formatted string."""
+    items = result["items"]
+    alerts = result["alerts"]
+
+    output = {
+        "collected_at": utc_now_iso(),
+        "flow": result["flow"],
+        "total": len(items),
+        "alerts": [a["msg"] for a in alerts] if alerts else [],
+        "items": [it.to_dict() for it in items],
+    }
+
+    if fmt == "json":
+        out_path = Path(output_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(output, ensure_ascii=False, indent=2)
+        out_path.write_text(text, encoding="utf-8")
+        return text
+    else:
+        lines: list[str] = []
+        for i, it in enumerate(items, 1):
+            mc = it.meta.get("multi_source_count", 0)
+            multi = f"（{mc}家报道）" if mc and mc > 1 else ""
+            lines.append(f"{i}. [{it.site_name}] {it.title[:44]}{multi}")
+            lines.append(f"   {it.url}")
+        if alerts:
+            lines.append("\n⚠️ 源健康告警：")
+            for a in alerts:
+                lines.append(f"  {a['msg']}")
+        return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser(description="openclaw-news-digest collector")
     ap.add_argument("--config", default="config.yaml", help="Path to config.yaml")
@@ -238,75 +322,14 @@ def main():
     cfg = load_config(args.config)
     flow = None if args.flow == "all" else args.flow
 
-    # Load push state (per-flow)
-    state_suffix = args.flow if args.flow != "all" else "all"
-    state_path = Path(args.state_dir) / f".state.{state_suffix}.json"
-    ttl_days = cfg.get("state", {}).get("ttl_days", 7)
-    push_state = PushState(state_path, ttl_days=ttl_days)
-    print(f"[state] {state_path}: {push_state.size} tracked items (TTL={ttl_days}d)", file=sys.stderr)
-
-    print(f"[collect] fetching sources (flow={args.flow})...", file=sys.stderr)
-    items, alerts = collect_all(cfg, flow=flow,
-                                health_path=str(Path(args.state_dir) / "source_health.json"))
-    print(f"[collect] raw: {len(items)} items", file=sys.stderr)
-
-    # Show alerts
-    if alerts:
-        print(f"[health] ⚠️  {len(alerts)} source alert(s):", file=sys.stderr)
-        for a in alerts:
-            print(f"  {a['msg']}", file=sys.stderr)
-
-    items = run_dedup(items, cfg)
-    print(f"[collect] after dedup: {len(items)} items", file=sys.stderr)
-
-    # Sort by published_at desc (all items now have published_at thanks to #4 fix)
-    items.sort(key=lambda x: x.published_at or "", reverse=True)
-
-    # L3 clustering
-    dedup_cfg = cfg.get("dedup", {})
-    prio = dedup_cfg.get("l2_priority_sources", [])
-    items = cluster_l3_events(items, threshold=dedup_cfg.get("l3_cluster_similarity", 0.55), source_priority=prio)
-
-    # Filter already-pushed items (cross-cycle dedup)
-    before_filter = len(items)
-    items = filter_seen(items, push_state)
-    if before_filter != len(items):
-        print(f"[state] filtered {before_filter - len(items)} already-pushed items", file=sys.stderr)
-
-    # Quota
-    if flow and flow != "all":
-        items = quota_select(items, cfg, flow=flow)
-
-    if args.max_items > 0:
-        items = items[:args.max_items]
-
-    # Output
-    output = {
-        "collected_at": utc_now_iso(),
-        "flow": args.flow,
-        "total": len(items),
-        "alerts": [a["msg"] for a in alerts] if alerts else [],
-        "items": [it.to_dict() for it in items],
-    }
-
-    if args.format == "json":
-        out_path = Path(args.output)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps(output, ensure_ascii=False, indent=2))
-    else:
-        for i, it in enumerate(items, 1):
-            mc = it.meta.get("multi_source_count", 0)
-            multi = f"（{mc}家报道）" if mc and mc > 1 else ""
-            print(f"{i}. [{it.site_name}] {it.title[:44]}{multi}")
-            print(f"   {it.url}")
-        if alerts:
-            print(f"\n⚠️ 源健康告警：")
-            for a in alerts:
-                print(f"  {a['msg']}")
+    result = run_pipeline(cfg, flow=flow, state_dir=args.state_dir, max_items=args.max_items)
+    text = format_output(result, fmt=args.format, output_path=args.output)
+    print(text)
 
     # Mark items as pushed
     if args.mark_pushed:
+        push_state = result["push_state"]
+        items = result["items"]
         push_state.mark_batch([
             {"item_id": it.item_id, "url": it.url, "title": it.title,
              "event_key": it.meta.get("event_key", "")}
@@ -314,7 +337,7 @@ def main():
         ])
         print(f"[state] marked {len(items)} items as pushed", file=sys.stderr)
 
-    print(f"[collect] done: {len(items)} items output", file=sys.stderr)
+    print(f"[collect] done: {len(result['items'])} items output", file=sys.stderr)
 
 
 if __name__ == "__main__":
