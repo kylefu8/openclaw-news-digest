@@ -180,11 +180,7 @@ def collect_all(
             else:
                 log.info(f"[{r.sid}] {len(r.items)} items ({r.elapsed:.1f}s)")
                 record_success(health, r.sid, r.src["name"], len(r.items))
-                # published_at fallback
-                now_iso = utc_now_iso()
-                for it in r.items:
-                    if not it.published_at:
-                        it.published_at = now_iso
+                # Don't fill fallback time — empty means "no real publish time"
                 all_items.extend(r.items)
 
     save_health(health_path, health)
