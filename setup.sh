@@ -14,10 +14,16 @@ if [ ! -d ".venv" ]; then
 fi
 
 echo "Installing dependencies..."
-.venv/bin/pip install -q -r requirements.txt
+.venv/bin/pip install -q -e ".[dev]"
 
 # Create data directory
 mkdir -p data
+
+# Install pre-commit hooks (if git repo)
+if [ -d ".git" ] && command -v .venv/bin/pre-commit &>/dev/null; then
+    echo "Installing pre-commit hooks..."
+    .venv/bin/pre-commit install
+fi
 
 echo ""
 echo "✅ Setup complete!"
@@ -26,8 +32,8 @@ echo "Quick test:"
 echo "  source .venv/bin/activate"
 echo "  python collect.py --flow fast --max-items 5 --format text"
 echo ""
-echo "To set up OpenClaw cron jobs, edit cron_templates/*.json:"
-echo "  - Replace {{WORKSPACE}} with your workspace path"
-echo "  - Replace {{CHANNEL}} with your channel (feishu/telegram/discord/...)"
-echo "  - Replace {{TARGET}} with your target (user:xxx or chat:xxx)"
-echo "  - Then import via OpenClaw /cron command or API"
+echo "Run tests:"
+echo "  .venv/bin/pytest -v"
+echo ""
+echo "To set up OpenClaw cron jobs, see README.md or just ask your OpenClaw assistant:"
+echo '  "帮我用 cron_templates/ 创建两个定时推送 cron job"'
