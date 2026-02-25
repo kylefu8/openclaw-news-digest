@@ -17,3 +17,5 @@ dev = [
 
 [project.scripts]
 news-digest = "collect:main"
+[tool.pytest.ini_options]
+testpaths = ["tests"]
