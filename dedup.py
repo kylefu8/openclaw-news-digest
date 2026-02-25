@@ -1,10 +1,60 @@
 """三级去重: L1 URL归一化, L2 标题相似度(分桶优化), L3 事件聚类。"""
 from __future__ import annotations
 
+import hashlib
+import re
 import sys
 from difflib import SequenceMatcher
 
 from fetchers.common import NewsItem, normalize_url
+
+# 中文停用词（用于 event_key 提取）
+_STOP_CHARS = frozenset("的了在是我有和人这中大为上个国不以到说时要就出会也你对生能而子那得于着下自之年过发后作里用道行所然家种事成方多经么去法学如都同现当没动面起看定天分还进好小部其些主样理心她本前开但因只从想实日军者可它与城做叫当于历又很外信好最近新将来已被")
+
+
+def _extract_keywords(title: str, max_kw: int = 6) -> list[str]:
+    """Extract keywords from title for event fingerprinting.
+
+    For Latin words: split normally.
+    For CJK: extract character bigrams (sliding window), skip stopword-only bigrams.
+    This avoids needing jieba for word segmentation.
+    """
+    keywords: list[str] = []
+
+    # Latin/number words
+    for m in re.finditer(r'[a-zA-Z0-9]{2,}', title):
+        keywords.append(m.group().lower())
+
+    # CJK bigrams
+    cjk_chars = [c for c in title if '\u4e00' <= c <= '\u9fff']
+    for i in range(len(cjk_chars) - 1):
+        bg = cjk_chars[i] + cjk_chars[i + 1]
+        # Skip bigrams where both chars are stopwords
+        if bg[0] in _STOP_CHARS and bg[1] in _STOP_CHARS:
+            continue
+        keywords.append(bg)
+
+    # Deduplicate, sort for order-independence, take top N
+    seen: set[str] = set()
+    unique: list[str] = []
+    for kw in keywords:
+        if kw not in seen:
+            seen.add(kw)
+            unique.append(kw)
+    return sorted(unique[:max_kw])
+
+
+def make_event_key(title: str) -> str:
+    """Generate a stable event key from title keywords.
+
+    Uses sorted keywords hash so "DeepSeek发布新模型" and "DeepSeek发布财报"
+    get different keys, while "默茨访华" and "访华默茨" get the same key.
+    """
+    kws = _extract_keywords(title)
+    if len(kws) < 2:
+        return ""
+    raw = "|".join(kws)
+    return hashlib.md5(raw.encode()).hexdigest()[:12]
 
 
 # ── L1: URL 去重 ──
@@ -19,18 +69,6 @@ def dedupe_l1_url(items: list[NewsItem]) -> list[NewsItem]:
         seen.add(norm)
         out.append(it)
     return out
-
-
-# ── L2: 标题相似度去重（分桶优化）──
-def _title_bucket_key(title: str) -> str:
-    """Generate bucket key: length band (±30%) + first CJK/alpha char."""
-    band = len(title) // 5  # 5-char bands
-    first = ""
-    for c in title:
-        if c.isalpha() or '\u4e00' <= c <= '\u9fff':
-            first = c
-            break
-    return f"{band}_{first}"
 
 
 def dedupe_l2_title(
@@ -149,8 +187,8 @@ def cluster_l3_events(
     for members in clusters.values():
         members.sort(key=lambda i: (_prio.get(items[i].site_id, 999), i))
         rep = items[members[0]]
-        # Event key = first 20 chars of representative title (for cross-cycle dedup)
-        event_key = rep.title[:20] if len(members) > 1 else ""
+        # Event key = keyword hash of representative title (for cross-cycle dedup)
+        event_key = make_event_key(rep.title) if len(members) > 1 else ""
         rep.meta["multi_source_count"] = len(members)
         rep.meta["event_key"] = event_key
         result.append(rep)

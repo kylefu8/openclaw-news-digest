@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import feedparser
 from datetime import datetime, timezone
-from time import mktime
 
 import requests
 

@@ -63,7 +63,6 @@ def fetch_source(session: requests.Session, sid: str, src: dict, cfg: dict) -> l
 
 
 # ── 抓取容错 & 健康追踪 ──
-_SOURCE_HEALTH_FILE = "data/source_health.json"
 
 
 def _load_health(path: str) -> dict:
@@ -78,7 +77,7 @@ def _save_health(path: str, health: dict):
     Path(path).write_text(json.dumps(health, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def collect_all(cfg: dict, flow: str | None = None) -> tuple[list[NewsItem], list[dict]]:
+def collect_all(cfg: dict, flow: str | None = None, health_path: str = "data/source_health.json") -> tuple[list[NewsItem], list[dict]]:
     """Fetch from all configured sources (optionally filtered by flow).
 
     Returns:
@@ -90,7 +89,7 @@ def collect_all(cfg: dict, flow: str | None = None) -> tuple[list[NewsItem], lis
 
     all_items: list[NewsItem] = []
     sources = cfg.get("sources", {})
-    health = _load_health(_SOURCE_HEALTH_FILE)
+    health = _load_health(health_path)
     alerts: list[dict] = []
 
     for sid, src in sources.items():
@@ -149,7 +148,7 @@ def collect_all(cfg: dict, flow: str | None = None) -> tuple[list[NewsItem], lis
                     "msg": f"[{sid}] 连续 {h['consecutive_errors']} 次出错: {str(e)[:100]}",
                 })
 
-    _save_health(_SOURCE_HEALTH_FILE, health)
+    _save_health(health_path, health)
     return all_items, alerts
 
 
@@ -193,7 +192,7 @@ def quota_select(items: list[NewsItem], cfg: dict, flow: str = "fast") -> list[N
         buckets.setdefault(tier, []).append(it)
 
     result: list[NewsItem] = []
-    for tier_num in sorted(tier_defs.keys()):
+    for tier_num in sorted(tier_defs.keys(), key=lambda k: int(k)):
         td = tier_defs[tier_num]
         bucket = buckets.get(tier_num, [])
         if td.get("fill"):
@@ -250,7 +249,8 @@ def main():
     print(f"[state] {state_path}: {push_state.size} tracked items (TTL={ttl_days}d)", file=sys.stderr)
 
     print(f"[collect] fetching sources (flow={args.flow})...", file=sys.stderr)
-    items, alerts = collect_all(cfg, flow=flow)
+    items, alerts = collect_all(cfg, flow=flow,
+                                health_path=str(Path(args.state_dir) / "source_health.json"))
     print(f"[collect] raw: {len(items)} items", file=sys.stderr)
 
     # Show alerts
