@@ -83,7 +83,79 @@ def fetch_36kr_ai(session, *, site_id="kr36ai", site_name="36kr AI", **kw):
                          site_id=site_id, site_name=site_name, base_url="https://36kr.com/", **kw)
 
 
+def fetch_huanqiu(session, *, site_id="huanqiu", site_name="环球时报", **kw):
+    return _scrape_links(session, page_url="https://www.huanqiu.com/",
+                         selector="a[href*='huanqiu.com/article/']",
+                         site_id=site_id, site_name=site_name, base_url="https://www.huanqiu.com", **kw)
+
+
 def fetch_liurun(session, *, site_id="mp_liurun", site_name="刘润", **kw):
     return _scrape_links(session, page_url="https://qnmlgb.tech/authors/5ba86a45244d4e61c0c14c03",
                          selector="a[href*='/articles/'], a[href*='/p/']", min_title_len=4,
                          site_id=site_id, site_name=site_name, base_url="https://qnmlgb.tech", **kw)
+
+
+# ── JSON API 源 ──
+
+def fetch_toutiao_hot(
+    session: requests.Session,
+    *,
+    site_id: str = "toutiao",
+    site_name: str = "头条热榜",
+    timeout: tuple[int, int] = (15, 45),
+    **_kw,
+) -> list[NewsItem]:
+    """Fetch Toutiao hot board via JSON API."""
+    try:
+        r = session.get(
+            "https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc",
+            headers={"Referer": "https://www.toutiao.com/"},
+            timeout=timeout,
+        )
+        r.raise_for_status()
+        data = r.json()
+        items: list[NewsItem] = []
+        for entry in data.get("data", []):
+            title = entry.get("Title", "").strip()
+            url = entry.get("Url", "").strip()
+            if not title or not url:
+                continue
+            items.append(NewsItem(site_id=site_id, site_name=site_name, title=title, url=url))
+        return items
+    except Exception:
+        return []
+
+
+def fetch_sina_roll(
+    session: requests.Session,
+    *,
+    site_id: str = "sina_roll",
+    site_name: str = "新浪滚动",
+    timeout: tuple[int, int] = (15, 45),
+    **_kw,
+) -> list[NewsItem]:
+    """Fetch Sina rolling news via JSON API."""
+    try:
+        r = session.get(
+            "https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2509&k=&num=50&page=1",
+            timeout=timeout,
+        )
+        r.raise_for_status()
+        data = r.json()
+        items: list[NewsItem] = []
+        for entry in data.get("result", {}).get("data", []):
+            title = entry.get("title", "").strip()
+            url = entry.get("url", "").strip()
+            if not title or len(title) < 6 or not url:
+                continue
+            pub = ""
+            if entry.get("ctime"):
+                try:
+                    from datetime import datetime, timezone
+                    pub = datetime.fromtimestamp(int(entry["ctime"]), tz=timezone.utc).isoformat()
+                except Exception:
+                    pass
+            items.append(NewsItem(site_id=site_id, site_name=site_name, title=title, url=url, published_at=pub))
+        return items
+    except Exception:
+        return []

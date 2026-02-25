@@ -84,6 +84,33 @@ sources:
     tier: 1
     feed_url: http://feeds.bbci.co.uk/news/rss.xml
 
+  # 国际时政
+  huanqiu:
+    name: 环球时报
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_huanqiu
+    flow: fast
+    tier: 1
+
+  # 社交热点
+  toutiao:
+    name: 头条热榜
+    type: json_api
+    module: fetchers.cn_media
+    func: fetch_toutiao_hot
+    flow: fast
+    tier: 3
+
+  # 综合快讯
+  sina_roll:
+    name: 新浪滚动
+    type: json_api
+    module: fetchers.cn_media
+    func: fetch_sina_roll
+    flow: fast
+    tier: 3
+
   # AI 垂直
   kr36ai:
     name: 36kr AI
@@ -134,6 +161,15 @@ sources:
     flow: deep
     feed_url: https://huggingface.co/blog/feed.xml
 
+  # 全球财经深度
+  ft_cn:
+    name: FT中文网
+    type: rss
+    module: fetchers.rss
+    func: fetch_rss
+    flow: deep
+    feed_url: https://www.ftchinese.com/rss/news
+
 # ── 去重配置 ──
 dedup:
   l1_url_normalize: true
@@ -148,6 +184,8 @@ dedup:
     - jiemian
     - yicai
     - zaobao
+    - huanqiu
+    - sina_roll
 
 # ── 配额配置 ──
 quota:
