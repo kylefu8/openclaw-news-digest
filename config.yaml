@@ -84,15 +84,6 @@ sources:
     tier: 1
     feed_url: http://feeds.bbci.co.uk/news/rss.xml
 
-  # 国际时政
-  huanqiu:
-    name: 环球时报
-    type: scraper
-    module: fetchers.cn_media
-    func: fetch_huanqiu
-    flow: fast
-    tier: 1
-
   # 社交热点
   toutiao:
     name: 头条热榜
@@ -184,7 +175,6 @@ dedup:
     - jiemian
     - yicai
     - zaobao
-    - huanqiu
     - sina_roll
 
 # ── 配额配置 ──
