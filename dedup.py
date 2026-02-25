@@ -50,7 +50,9 @@ def make_event_key(title: str) -> str:
     """Generate a stable event key from title keywords.
 
     Uses sorted keywords hash so "DeepSeek发布新模型" and "DeepSeek发布财报"
-    get different keys, while "默茨访华" and "访华默茨" get the same key.
+    get different keys. Note: CJK bigrams are position-sensitive, so
+    reordered CJK titles may produce different keys. Latin tokens are
+    sorted and thus order-independent.
     """
     kws = _extract_keywords(title)
     if len(kws) < 2:
