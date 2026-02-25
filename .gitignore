@@ -1,6 +1,26 @@
+# Runtime data
 data/
+
+# Python
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# State files (if placed outside data/)
 .openclaw_state*.json
+.state.*.json
+source_health.json
+push_log.jsonl
+
+# OS
 .DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp

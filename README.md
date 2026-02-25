@@ -1,6 +1,6 @@
 # openclaw-news-digest
 
-多源新闻聚合 + 三级去重 + LLM 摘要 + 定时推送。
+多源新闻聚合引擎：18 个源 → 三级去重 → 配额排序 → LLM 解读 → 定时推送。
 
 基于 [OpenClaw](https://github.com/openclaw/openclaw) 运行，支持飞书、Telegram、Discord、Slack 等多渠道推送。
 
@@ -8,44 +8,68 @@
 
 ## 特性
 
-- **15 个新闻源**：覆盖 AI/科技、国内时政、国际大事、财经政策
-- **三级去重**：L1 URL 归一化 → L2 标题相似度 → L3 事件聚类
-- **配额制推送**：权威媒体优先，聚合站补充，避免单源刷屏
+- **18 个新闻源**：覆盖 AI/科技、国内时政、国际大事、财经政策、社交热搜
+- **三级去重**：L1 URL 归一化 → L2 标题相似度（trigram Jaccard 预过滤 + SequenceMatcher）→ L3 事件聚类
+- **配额制推送**：权威媒体优先（Tier 1），AI 垂直补充（Tier 2），热搜/滚动填满（Tier 3）
 - **双管线**：
-  - ⚡ **快讯速览**：每天 6 次（7/10/12/15/18/21 点），Top 10 + LLM 解读
-  - 📖 **深度精选**：每天 20:00，精选 3-8 条 + 核心观点 + 推荐理由
-- **配置化**：所有源、配额、调度参数集中在 `config.yaml`
-- **LLM 增强**：OpenClaw isolated session 自动读原文、生成摘要
+  - ⚡ **快讯速览**（12 源）：每天 6 次，Top 10 + LLM 读原文生成解读
+  - 📖 **深度精选**（6 源）：每天 1 次，精选 3-8 条 + 核心观点 + 推荐理由
+- **并发抓取**：ThreadPoolExecutor，12 源 ~3 秒
+- **Circuit Breaker**：连续 5 次失败自动熔断 1 小时，冷却后自动恢复
+- **原子写 state**：tmp + rename，防止写入中断导致数据丢失
+- **推送日志**：JSONL 格式记录每次推送的去重/过滤决策
+- **纯 Python，零外部服务依赖**：不需要数据库、Redis 或 API key
 
 ## 架构
 
 ```
-15个源 → collect.py（抓取 + L1/L2 去重 + L3 聚类 + 配额选择）
-                           ↓
-                     data/latest.json
-                           ↓
-               OpenClaw Cron (isolated session)
-                           ↓
-                  LLM 读原文 → 生成摘要
-                           ↓
-                  announce → 飞书/Telegram/...
+18个源 → collect.py（并发抓取 → L1/L2 去重 → L3 聚类 → 配额排序）
+                              ↓
+                     data/latest_fast.json
+                              ↓
+                  OpenClaw Cron (isolated session)
+                              ↓
+                     LLM 读原文 → 生成解读
+                              ↓
+                     message tool → 飞书/Telegram/...
 ```
 
 ## 源列表
 
-| 分类 | 源 | 管线 |
+### 快讯源（12 个）
+
+| 类型 | 源 | Tier | 说明 |
+|------|-----|------|------|
+| 权威时政 | 澎湃新闻 | 1 | HTML scrape |
+| 权威时政 | BBC中文 | 1 | HTML scrape |
+| 权威时政 | 联合早报 | 1 | HTML scrape |
+| 权威时政 | 新华社 | 1 | Homepage scrape |
+| 权威财经 | 第一财经 | 1 | HTML scrape |
+| 权威财经 | 界面新闻 | 1 | HTML scrape |
+| 财经快讯 | 财联社电报 | 1 | RSS |
+| 国际快讯 | BBC Breaking | 1 | RSS |
+| AI 垂直 | 36kr AI | 2 | HTML scrape |
+| 热搜/滚动 | 头条热榜 | 3 | JSON API |
+| 热搜/滚动 | 新浪滚动 | 3 | JSON API |
+| 社交热搜 | 微博热搜 | 3 | Ajax API |
+
+### 深度源（6 个）
+
+| 类型 | 源 | 说明 |
 |------|-----|------|
-| 聚合站 | TechURLs, TopHub | 快讯 |
-| 权威时政 | 澎湃新闻, BBC中文, 联合早报 | 快讯 |
-| 权威财经 | 第一财经, 界面新闻 | 快讯 |
-| 财经快讯 | 财联社电报 (RSSHub) | 快讯 |
-| 国际快讯 | BBC Breaking (RSS) | 快讯 |
-| AI 垂直 | 36kr AI | 快讯 |
-| 深度自媒体 | 数字生命卡兹克, 量子位 (搜狐号API) | 深度 |
-| 深度自媒体 | 刘润 (瓦斯阅读) | 深度 |
-| AI 官方 | OpenAI Blog, HuggingFace Blog (RSS) | 深度 |
+| AI 深度 | 数字生命卡兹克 | 搜狐号 JSON API |
+| AI 深度 | 量子位 | 搜狐号 JSON API |
+| 自媒体 | 刘润 | HTML scrape |
+| AI 官方 | OpenAI Blog | RSS |
+| AI 官方 | HuggingFace Blog | RSS |
+| 国际财经 | FT中文网 | RSS |
 
 ## 快速开始
+
+### 前置条件
+
+- Python 3.11+
+- [OpenClaw](https://github.com/openclaw/openclaw)（用于 LLM 解读 + 定时推送）
 
 ### 1. 安装
 
@@ -55,7 +79,7 @@ cd openclaw-news-digest
 bash setup.sh
 ```
 
-### 2. 测试抓取
+### 2. 验证抓取
 
 ```bash
 source .venv/bin/activate
@@ -66,74 +90,142 @@ python collect.py --flow fast --max-items 5 --format text
 # 深度源
 python collect.py --flow deep --format text
 
-# 全部源
-python collect.py --format json
+# JSON 输出（cron job 使用此格式）
+python collect.py --flow fast --format json --output data/latest_fast.json --state-dir data --mark-pushed
 ```
 
 ### 3. 配置 OpenClaw 推送
 
-编辑 `cron_templates/fast_news.json` 和 `deep_digest.json`：
-- 替换 `{{WORKSPACE}}` 为你的项目路径
-- 替换 `{{CHANNEL}}` 为推送渠道（feishu / telegram / discord / slack）
-- 替换 `{{TARGET}}` 为推送目标（如 `user:ou_xxx`）
+`cron_templates/` 目录下有两个 cron job 模板：
 
-然后通过 OpenClaw 导入 cron job。
+1. 编辑模板，替换占位符：
+   - `{{WORKSPACE}}` → 项目绝对路径（如 `/home/user/openclaw-news-digest`）
+   - `{{CHANNEL}}` → 推送渠道（`feishu` / `telegram` / `discord` / `slack`）
+   - `{{TARGET}}` → 推送目标（如 `user:ou_xxx` 或 `chat:xxx`）
 
-### 4. 自定义
+2. 通过 OpenClaw 导入：
+   ```
+   # 在 OpenClaw 对话中发送：
+   帮我创建两个 cron job，配置在 cron_templates/ 目录下
+   ```
 
-编辑 `config.yaml` 即可：
-- 增删新闻源
-- 调整配额（Tier 1/2/3 上限）
-- 修改去重阈值
-- 更改推送时间
+   或通过 API：
+   ```bash
+   openclaw cron add --file cron_templates/fast_news.json
+   openclaw cron add --file cron_templates/deep_digest.json
+   ```
+
+### 4. 自定义源
+
+编辑 `config.yaml`：
+
+```yaml
+sources:
+  my_new_source:
+    name: 我的新源
+    type: scraper          # scraper / rss / api
+    module: fetchers.cn_media
+    func: fetch_my_source
+    flow: fast             # fast / deep
+    tier: 2                # 1=优先 2=补充 3=填满
+```
+
+然后在 `fetchers/` 中实现对应的 `fetch_my_source()` 函数，返回 `list[NewsItem]`。
+
+## CLI 参数
+
+```
+python collect.py [OPTIONS]
+
+Options:
+  --flow {fast,deep}      选择管线（默认：全部）
+  --format {text,json}    输出格式（默认：text）
+  --max-items N           最大输出条数
+  --output PATH           JSON 输出文件路径
+  --state-dir DIR         状态文件目录（用于去重已推送内容）
+  --mark-pushed           标记输出的条目为已推送
+  --check-breaking        检查是否有突发事件（multi_source ≥ 4）
+```
 
 ## 三级去重
 
-| 层级 | 方法 | 阈值 | 阶段 |
+| 层级 | 方法 | 阈值 | 说明 |
 |------|------|------|------|
-| L1 | URL 归一化（去 tracking 参数） | 精确匹配 | 抓取时 |
-| L2 | 标题 SequenceMatcher | >0.7 | 抓取后 |
-| L3 | 事件聚类 SequenceMatcher | >0.55 | 推送前 |
+| L1 | URL 归一化 | 精确匹配 | 去 tracking 参数、统一协议 |
+| L2 | 标题相似度 | >0.7 | trigram Jaccard 预过滤（减少 99.97% 的 SequenceMatcher 调用）|
+| L3 | 事件聚类 | >0.55 | UnionFind 聚类，合并同一事件的不同报道 |
 
-L2/L3 冲突时优先保留权威源。
+冲突时优先保留 Tier 值更小（更权威）的源。
 
 ## 配额制
 
-快讯 Top 10 的源分配：
+| 层级 | 说明 | 默认上限 |
+|------|------|---------|
+| Tier 1 | 权威媒体 | 7 条 |
+| Tier 2 | AI 垂直 | 3 条 |
+| Tier 3 | 热搜/滚动 | 补满至 10 |
 
-| 层级 | 源 | 最多占 |
-|------|-----|--------|
-| Tier 1 | 权威媒体（澎湃/BBC/早报/一财/界面/财联社/BBC Breaking） | 7 条 |
-| Tier 2 | AI 垂直（36kr AI） | 3 条 |
-| Tier 3 | 聚合站（TechURLs/TopHub） | 补满 |
+importance 排序公式：`multi_source_count × 3 + tier_weight × 2 + freshness`
 
 ## 项目结构
 
 ```
 openclaw-news-digest/
-├── config.yaml          # 源/配额/去重/调度 集中配置
-├── setup.sh             # 一键安装
-├── requirements.txt
-├── collect.py           # 主入口：抓取 + 去重 + 输出
-├── dedup.py             # 三级去重模块
-├── fetchers/            # 抓取器
-│   ├── common.py        # 数据结构 & 工具
-│   ├── rss.py           # 通用 RSS/Atom
-│   ├── sohu.py          # 搜狐号 JSON API
-│   ├── aggregators.py   # 聚合站 (TechURLs/TopHub)
-│   └── cn_media.py      # 中文媒体 (澎湃/BBC中文/早报/一财/界面/36kr/刘润)
-├── cron_templates/      # OpenClaw cron job 模板
-│   ├── fast_news.json
-│   └── deep_digest.json
-└── data/                # 运行时数据 (gitignore)
+├── config.yaml           # 源/配额/去重/调度 集中配置
+├── setup.sh              # 一键安装脚本
+├── pyproject.toml         # 依赖声明 + 工具配置
+├── requirements.txt       # pip 依赖
+├── collect.py             # 主入口：抓取 → 去重 → 排序 → 输出
+├── dedup.py               # 三级去重（L1 URL + L2 标题 + L3 聚类）
+├── ranking.py             # importance 评分 + 配额分配
+├── health.py              # 源健康追踪 + Circuit Breaker
+├── state.py               # 推送状态管理（原子写）
+├── push_log.py            # 推送日志（JSONL）
+├── fetchers/
+│   ├── __init__.py
+│   ├── common.py          # NewsItem 数据结构 + 工具函数
+│   ├── cn_media.py        # 中文媒体抓取器（12 个函数）
+│   ├── rss.py             # 通用 RSS/Atom 解析
+│   └── sohu.py            # 搜狐号 JSON API
+├── cron_templates/        # OpenClaw cron job 模板
+│   ├── fast_news.json     # 快讯速览模板
+│   └── deep_digest.json   # 深度精选模板
+├── tests/                 # 100 个测试，pytest
+│   ├── test_common.py
+│   ├── test_config.py
+│   ├── test_dedup.py
+│   ├── test_health.py
+│   ├── test_integration.py
+│   ├── test_new_sources.py
+│   ├── test_ranking.py
+│   └── test_state.py
+├── .github/workflows/
+│   └── test.yml           # CI: Python 3.11/3.12/3.13
+├── .pre-commit-config.yaml # Ruff + Mypy hooks
+└── data/                  # 运行时数据（gitignore）
+    ├── .state.fast.json
+    ├── .state.deep.json
+    ├── source_health.json
+    └── push_log.jsonl
 ```
 
-## 添加新源
+## 开发
 
-1. 在 `fetchers/` 中写抓取函数，返回 `list[NewsItem]`
-2. 在 `config.yaml` 的 `sources` 中添加配置
-3. 指定 `flow`（fast/deep）和 `tier`（1/2/3）
-4. 完成！下次运行自动生效
+```bash
+# 安装开发依赖
+.venv/bin/pip install -e ".[dev]"
+
+# 跑测试
+.venv/bin/pytest -v
+
+# Lint + 类型检查
+.venv/bin/ruff check .
+.venv/bin/mypy .
+
+# Pre-commit hooks
+pip install pre-commit
+pre-commit install
+```
 
 ## License
 
@@ -143,4 +235,3 @@ MIT
 
 - [LearnPrompt/ai-news-radar](https://github.com/LearnPrompt/ai-news-radar) — 原始灵感来源
 - [OpenClaw](https://github.com/openclaw/openclaw) — AI 助手运行时
-- [RSSHub](https://github.com/DIYgod/RSSHub) — RSS 源支持

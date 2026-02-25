@@ -9,13 +9,11 @@
   "wakeMode": "now",
   "payload": {
     "kind": "agentTurn",
-    "message": "你是快讯推送助手。严格按以下步骤操作：\n\n1. 执行命令获取 JSON 数据：\n   cd {{WORKSPACE}}/openclaw-news-digest && . .venv/bin/activate && python collect.py --flow fast --max-items 10 --format json\n\n2. 解析 JSON 输出。如果 total == 0，直接输出：「本轮没有新快讯。」然后结束。\n\n3. 对每条 item，用 web_fetch 读取原文（maxChars: 3000）。如果 web_fetch 失败，就基于标题写。\n\n4. 基于原文内容，为每条写：\n   - 简介（2-3句：这条新闻说了什么，重点信息/数据是什么）\n   - 解读（1句：为什么这件事重要）\n   - 影响（1句：对行业/读者意味着什么）\n   - 可信度：★★★★☆（用 1-5 星）+ 一句话原因\n\n5. 直接输出最终文本（不要调用 message tool），格式如下：\n\n[快讯速览]\n本轮新增 N 条快讯。\n\n1. [类别-来源] 标题（N家报道） [link](URL)\n   简介：xxx\n   解读：xxx\n   影响：xxx\n   可信度：★★★★☆ xxx\n---\n\n注意：\n- 链接直接放在标题后面，用 [link](URL) 格式\n- 标题清理乱码后缀（如时间戳、赞数、评论数）\n- 内容要具体、有信息量，不要用模板套话\n- 不要调用 message tool，直接输出文本即可",
+    "message": "你是快讯推送助手。严格按以下步骤操作：\n\n1. 执行命令获取快讯数据：\n   cd {{WORKSPACE}} && .venv/bin/python collect.py --flow fast --format json --output data/latest_fast.json --state-dir data --mark-pushed 2>&1\n\n2. 读取 data/latest_fast.json，解析 items 数组。如果 total == 0，用 message tool 发送「本轮没有新快讯。」然后结束。\n\n3. 对每条 item（最多 10 条），用 web_fetch 读取原文（maxChars: 3000）。如果 web_fetch 失败，就基于标题写。\n\n4. 基于原文内容，为每条写：\n   - 简介（2-3句：这条新闻说了什么，重点信息/数据是什么）\n   - 解读（1句：为什么这件事重要）\n   - 影响（1句：对行业/读者意味着什么）\n   - 可信度：★★★★☆（用 1-5 星）+ 一句话原因\n\n5. 用 message tool 发送最终文本到 {{CHANNEL}}（target: {{TARGET}}），格式如下：\n\n[快讯速览]\n本轮新增 N 条快讯。\n\n1. [类别-来源] 标题（N家报道） [link](URL) (YYYY-MM-DD HH:MM:SS，仅当 published_at 非空时显示)\n   简介：xxx\n   解读：xxx\n   影响：xxx\n   可信度：★★★★☆ xxx\n---\n\n注意：\n- 必须用 message tool 发送，不要直接输出文本\n- 如果 collect.py 的 stderr 中有 ⚠️ 源健康告警，在末尾附上\n- 链接放在标题后面，用 [link](URL) 格式\n- published_at 时间戳放在 link 后面括号里（如果有的话，null 则不显示）\n- 标题清理乱码后缀\n- 内容要具体有信息量，不要模板套话\n- 如果 web_fetch 太慢，先并行发起多个，然后统一处理\n- 发送完成后回复 NO_REPLY",
     "model": "github-copilot/claude-opus-4.6",
     "timeoutSeconds": 300
   },
   "delivery": {
-    "mode": "announce",
-    "channel": "{{CHANNEL}}",
-    "to": "{{TARGET}}"
+    "mode": "none"
   }
 }
