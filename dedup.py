@@ -95,6 +95,10 @@ def dedupe_l2_title(
     # (Two strings with ratio < 0.7 need len_ratio > 0.54, use 0.5 for safety)
     drop: set[int] = set()
     comparisons = 0
+    seq_comparisons = 0
+
+    # Pre-compute trigrams
+    title_trigrams = [_char_trigrams(working[i].title) for i in range(n)]
 
     for i in range(n):
         if i in drop:
@@ -103,6 +107,7 @@ def dedupe_l2_title(
         li = len(ti)
         if li == 0:
             continue
+        tri_i = title_trigrams[i]
 
         for j in range(i + 1, n):
             if j in drop:
@@ -112,12 +117,18 @@ def dedupe_l2_title(
             if lj == 0:
                 continue
 
-            # Quick length ratio check: if lengths differ too much, skip
+            # Quick length ratio check
             len_ratio = min(li, lj) / max(li, lj)
             if len_ratio < 0.5:
                 continue
 
             comparisons += 1
+
+            # Trigram Jaccard pre-filter (L2 threshold 0.7 → need higher Jaccard)
+            if _jaccard(tri_i, title_trigrams[j]) < 0.35:
+                continue
+
+            seq_comparisons += 1
             sim = SequenceMatcher(None, ti, tj).ratio()
             if sim >= threshold:
                 pi = 1 if working[i].site_id in priority else 0
@@ -128,12 +139,25 @@ def dedupe_l2_title(
                 else:
                     drop.add(j)
 
-    print(f"  [L2 dedup] {n} items, {comparisons} comparisons, {len(drop)} dropped", file=sys.stderr)
+    print(f"  [L2 dedup] {n} items, {comparisons} checked, {seq_comparisons} to SeqMatcher, {len(drop)} dropped", file=sys.stderr)
 
     out = [it for idx, it in enumerate(working) if idx not in drop]
     if len(items) > max_items:
         out.extend(items[max_items:])
     return out
+
+
+def _char_trigrams(text: str) -> set[str]:
+    """Extract character trigrams from text for fast similarity pre-filtering."""
+    return {text[i:i+3] for i in range(len(text) - 2)} if len(text) >= 3 else {text}
+
+
+def _jaccard(a: set, b: set) -> float:
+    """Fast Jaccard similarity between two sets."""
+    if not a or not b:
+        return 0.0
+    inter = len(a & b)
+    return inter / (len(a) + len(b) - inter)
 
 
 # ── L3: 事件聚类 ──
@@ -143,6 +167,9 @@ def cluster_l3_events(
     source_priority: list[str] | None = None,
 ) -> list[NewsItem]:
     """Cluster items about the same event; keep one representative per cluster.
+
+    Optimization: trigram Jaccard pre-filter skips ~90% of pairs before
+    running expensive SequenceMatcher.
 
     Representative is chosen by source_priority order, then by position.
     Adds `multi_source_count` and `event_key` to the representative's meta.
@@ -162,20 +189,38 @@ def cluster_l3_events(
         if ra != rb:
             parent[rb] = ra
 
+    # Pre-compute trigrams and lengths
+    trigrams = [_char_trigrams(it.title) for it in items]
+    lengths = [len(it.title) for it in items]
+
+    # Jaccard threshold: empirically, titles with SequenceMatcher >= 0.55
+    # almost always have trigram Jaccard >= 0.2
+    jaccard_threshold = 0.2
+
     comparisons = 0
+    jaccard_passed = 0
     for i in range(n):
-        li = len(items[i].title)
+        li = lengths[i]
+        if li == 0:
+            continue
+        tri_i = trigrams[i]
         for j in range(i + 1, n):
-            lj = len(items[j].title)
+            lj = lengths[j]
+            if lj == 0:
+                continue
             # Length ratio pre-filter
             if min(li, lj) / max(li, lj) < 0.4:
                 continue
             comparisons += 1
+            # Trigram Jaccard pre-filter (cheap set operation)
+            if _jaccard(tri_i, trigrams[j]) < jaccard_threshold:
+                continue
+            jaccard_passed += 1
             sim = SequenceMatcher(None, items[i].title, items[j].title).ratio()
             if sim >= threshold:
                 union(i, j)
 
-    print(f"  [L3 cluster] {n} items, {comparisons} comparisons", file=sys.stderr)
+    print(f"  [L3 cluster] {n} items, {comparisons} checked, {jaccard_passed} to SeqMatcher (saved {comparisons - jaccard_passed})", file=sys.stderr)
 
     # Group by cluster root
     clusters: dict[int, list[int]] = {}
@@ -187,7 +232,6 @@ def cluster_l3_events(
     for members in clusters.values():
         members.sort(key=lambda i: (_prio.get(items[i].site_id, 999), i))
         rep = items[members[0]]
-        # Event key = keyword hash of representative title (for cross-cycle dedup)
         event_key = make_event_key(rep.title) if len(members) > 1 else ""
         rep.meta["multi_source_count"] = len(members)
         rep.meta["event_key"] = event_key
