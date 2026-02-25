@@ -28,6 +28,61 @@ from dedup import dedupe_l1_url, dedupe_l2_title, cluster_l3_events
 from state import PushState
 
 
+# ── 重要性评分 ──
+def _importance_score(item: NewsItem, cfg: dict) -> float:
+    """Calculate importance score for ranking.
+
+    Score = multi_source × 3 + tier_weight × 2 + freshness_score
+
+    - multi_source_count: 多家报道 = 重要事件（最强信号）
+    - tier_weight: Tier1=3, Tier2=2, Tier3=1
+    - freshness: <1h=3, <6h=2, <24h=1, else=0
+    """
+    import time as _time
+    from datetime import datetime, timezone
+
+    # Multi-source signal
+    multi = item.meta.get("multi_source_count", 1) or 1
+    multi_score = multi * 3
+
+    # Tier weight
+    sources_cfg = cfg.get("sources", {})
+    src = sources_cfg.get(item.site_id, {})
+    tier = src.get("tier", 99)
+    tier_weight = {1: 3, 2: 2, 3: 1}.get(tier, 0) * 2
+
+    # Freshness
+    freshness = 0
+    if item.published_at:
+        try:
+            pub = datetime.fromisoformat(item.published_at)
+            if pub.tzinfo is None:
+                pub = pub.replace(tzinfo=timezone.utc)
+            age_hours = (_time.time() - pub.timestamp()) / 3600
+            if age_hours < 1:
+                freshness = 3
+            elif age_hours < 6:
+                freshness = 2
+            elif age_hours < 24:
+                freshness = 1
+        except Exception:
+            pass
+
+    score = multi_score + tier_weight + freshness
+    item.meta["importance_score"] = score
+    return score
+
+
+def rank_by_importance(items: list[NewsItem], cfg: dict) -> list[NewsItem]:
+    """Sort items by importance score (descending)."""
+    for it in items:
+        _importance_score(it, cfg)
+    items.sort(key=lambda x: x.meta.get("importance_score", 0), reverse=True)
+    scored = sum(1 for it in items if it.meta.get("importance_score", 0) > 0)
+    print(f"  [rank] scored {scored} items, top={items[0].meta.get('importance_score', 0) if items else 0}", file=sys.stderr)
+    return items
+
+
 def load_config(path: str = "config.yaml") -> dict:
     with open(path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -182,11 +237,14 @@ def quota_select(items: list[NewsItem], cfg: dict, flow: str = "fast") -> list[N
         sid_tier[sid] = t
         name_tier[src["name"]] = t
 
-    # Bucket items by tier
+    # Bucket items by tier (preserving importance order within each bucket)
     buckets: dict[int, list[NewsItem]] = {}
     for it in items:
         tier = sid_tier.get(it.site_id) or name_tier.get(it.site_name, 99)
         buckets.setdefault(tier, []).append(it)
+
+    # Items are already sorted by importance from rank_by_importance(),
+    # so bucket order reflects importance within each tier.
 
     result: list[NewsItem] = []
     for tier_num in sorted(tier_defs.keys(), key=lambda k: int(k)):
@@ -258,6 +316,9 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
     dedup_cfg = cfg.get("dedup", {})
     prio = dedup_cfg.get("l2_priority_sources", [])
     items = cluster_l3_events(items, threshold=dedup_cfg.get("l3_cluster_similarity", 0.55), source_priority=prio)
+
+    # Importance ranking (after L3 so multi_source_count is available)
+    items = rank_by_importance(items, cfg)
 
     # Cross-cycle dedup
     before_filter = len(items)
