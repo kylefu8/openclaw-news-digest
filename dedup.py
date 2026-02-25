@@ -8,6 +8,38 @@ from difflib import SequenceMatcher
 
 log = logging.getLogger(__name__)
 
+
+class UnionFind:
+    """Disjoint-set with path compression and union by rank."""
+
+    __slots__ = ("_parent", "_rank")
+
+    def __init__(self, n: int):
+        self._parent = list(range(n))
+        self._rank = [0] * n
+
+    def find(self, x: int) -> int:
+        while self._parent[x] != x:
+            self._parent[x] = self._parent[self._parent[x]]
+            x = self._parent[x]
+        return x
+
+    def union(self, a: int, b: int) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return
+        if self._rank[ra] < self._rank[rb]:
+            ra, rb = rb, ra
+        self._parent[rb] = ra
+        if self._rank[ra] == self._rank[rb]:
+            self._rank[ra] += 1
+
+    def groups(self) -> dict[int, list[int]]:
+        clusters: dict[int, list[int]] = {}
+        for i in range(len(self._parent)):
+            clusters.setdefault(self.find(i), []).append(i)
+        return clusters
+
 from fetchers.common import NewsItem, normalize_url
 
 # 中文停用词（用于 event_key 提取）
@@ -181,18 +213,7 @@ def cluster_l3_events(
     """
     _prio = {s: i for i, s in enumerate(source_priority or [])}
     n = len(items)
-    parent = list(range(n))
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    def union(a, b):
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[rb] = ra
+    uf = UnionFind(n)
 
     # Pre-compute trigrams and lengths
     trigrams = [_char_trigrams(it.title) for it in items]
@@ -223,18 +244,13 @@ def cluster_l3_events(
             jaccard_passed += 1
             sim = SequenceMatcher(None, items[i].title, items[j].title).ratio()
             if sim >= threshold:
-                union(i, j)
+                uf.union(i, j)
 
     log.info(f"[L3] {n} items, {comparisons} checked, {jaccard_passed} to SeqMatcher (saved {comparisons - jaccard_passed})")
 
     # Group by cluster root
-    clusters: dict[int, list[int]] = {}
-    for i in range(n):
-        r = find(i)
-        clusters.setdefault(r, []).append(i)
-
     result: list[NewsItem] = []
-    for members in clusters.values():
+    for members in uf.groups().values():
         members.sort(key=lambda i: (_prio.get(items[i].site_id, 999), i))
         rep = items[members[0]]
         event_key = make_event_key(rep.title) if len(members) > 1 else ""

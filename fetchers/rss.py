@@ -18,7 +18,7 @@ def fetch_rss(
     fallback_urls: list[str] | None = None,
     timeout: tuple[int, int] = (15, 45),
     max_items: int = 50,
-    **_kw,
+
 ) -> list[NewsItem]:
     """Fetch items from an RSS/Atom feed, with optional fallback URLs."""
     urls = [feed_url] + (fallback_urls or [])

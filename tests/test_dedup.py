@@ -1,6 +1,6 @@
 """Tests for dedup.py: make_event_key, L1/L2/L3 dedup."""
 import pytest
-from dedup import make_event_key, _extract_keywords, dedupe_l1_url, dedupe_l2_title, cluster_l3_events
+from dedup import make_event_key, _extract_keywords, dedupe_l1_url, dedupe_l2_title, cluster_l3_events, UnionFind
 from fetchers.common import NewsItem
 
 
@@ -131,3 +131,42 @@ class TestClusterL3:
                  _item(title="DeepSeek发布V3模型震动业界", url="https://b.com/2", site_id="high")]
         result = cluster_l3_events(items, threshold=0.55, source_priority=["high", "low"])
         assert result[0].site_id == "high"
+
+
+# ── UnionFind ──
+
+class TestUnionFind:
+    def test_initial_singletons(self):
+        uf = UnionFind(5)
+        assert uf.find(0) != uf.find(1)
+        assert len(uf.groups()) == 5
+
+    def test_union_and_find(self):
+        uf = UnionFind(4)
+        uf.union(0, 1)
+        uf.union(2, 3)
+        assert uf.find(0) == uf.find(1)
+        assert uf.find(2) == uf.find(3)
+        assert uf.find(0) != uf.find(2)
+
+    def test_transitive(self):
+        uf = UnionFind(3)
+        uf.union(0, 1)
+        uf.union(1, 2)
+        assert uf.find(0) == uf.find(2)
+
+    def test_groups(self):
+        uf = UnionFind(5)
+        uf.union(0, 2)
+        uf.union(2, 4)
+        uf.union(1, 3)
+        groups = uf.groups()
+        assert len(groups) == 2
+        sizes = sorted(len(v) for v in groups.values())
+        assert sizes == [2, 3]
+
+    def test_idempotent_union(self):
+        uf = UnionFind(3)
+        uf.union(0, 1)
+        uf.union(0, 1)  # redundant
+        assert len(uf.groups()) == 2

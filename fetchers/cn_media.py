@@ -26,7 +26,6 @@ def _scrape_links(
     base_url: str = "",
     min_title_len: int = 6,
     timeout: tuple[int, int] = (15, 45),
-    **_kw,
 ) -> list[NewsItem]:
     """Generic link scraper: fetch page, select links by CSS, return NewsItems."""
     try:
@@ -48,52 +47,46 @@ def _scrape_links(
 
 # ── 各源配置（仅定义 page_url + selector，逻辑全部复用 _scrape_links）──
 
-def fetch_thepaper(session, *, site_id="thepaper", site_name="澎湃新闻", **kw):
+def fetch_thepaper(session, *, site_id="thepaper", site_name="澎湃新闻", timeout=(15, 45)):
     return _scrape_links(session, page_url="https://www.thepaper.cn/",
                          selector="a[href*='newsDetail_forward']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.thepaper.cn/", **kw)
+                         site_id=site_id, site_name=site_name, base_url="https://www.thepaper.cn/", timeout=timeout)
 
 
-def fetch_bbc_cn(session, *, site_id="bbc_cn", site_name="BBC中文", **kw):
+def fetch_bbc_cn(session, *, site_id="bbc_cn", site_name="BBC中文", timeout=(15, 45)):
     return _scrape_links(session, page_url="https://www.bbc.com/zhongwen/simp",
                          selector="a[href*='articles/']", min_title_len=6,
-                         site_id=site_id, site_name=site_name, base_url="https://www.bbc.com", **kw)
+                         site_id=site_id, site_name=site_name, base_url="https://www.bbc.com", timeout=timeout)
 
 
-def fetch_zaobao(session, *, site_id="zaobao", site_name="联合早报", **kw):
+def fetch_zaobao(session, *, site_id="zaobao", site_name="联合早报", timeout=(15, 45)):
     return _scrape_links(session, page_url="https://www.zaobao.com/realtime",
                          selector="a[href*='/news/'], a[href*='/realtime/']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.zaobao.com/", **kw)
+                         site_id=site_id, site_name=site_name, base_url="https://www.zaobao.com/", timeout=timeout)
 
 
-def fetch_yicai(session, *, site_id="yicai", site_name="第一财经", **kw):
+def fetch_yicai(session, *, site_id="yicai", site_name="第一财经", timeout=(15, 45)):
     return _scrape_links(session, page_url="https://www.yicai.com/",
                          selector="a[href*='/news/']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.yicai.com/", **kw)
+                         site_id=site_id, site_name=site_name, base_url="https://www.yicai.com/", timeout=timeout)
 
 
-def fetch_jiemian(session, *, site_id="jiemian", site_name="界面新闻", **kw):
+def fetch_jiemian(session, *, site_id="jiemian", site_name="界面新闻", timeout=(15, 45)):
     return _scrape_links(session, page_url="https://www.jiemian.com/",
                          selector="a[href*='/article/']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.jiemian.com/", **kw)
+                         site_id=site_id, site_name=site_name, base_url="https://www.jiemian.com/", timeout=timeout)
 
 
-def fetch_36kr_ai(session, *, site_id="kr36ai", site_name="36kr AI", **kw):
+def fetch_36kr_ai(session, *, site_id="kr36ai", site_name="36kr AI", timeout=(15, 45)):
     return _scrape_links(session, page_url="https://36kr.com/information/AI/",
                          selector="a[href*='/p/']",
-                         site_id=site_id, site_name=site_name, base_url="https://36kr.com/", **kw)
+                         site_id=site_id, site_name=site_name, base_url="https://36kr.com/", timeout=timeout)
 
 
-def fetch_huanqiu(session, *, site_id="huanqiu", site_name="环球时报", **kw):
-    return _scrape_links(session, page_url="https://www.huanqiu.com/",
-                         selector="a[href*='huanqiu.com/article/']",
-                         site_id=site_id, site_name=site_name, base_url="https://www.huanqiu.com", **kw)
-
-
-def fetch_liurun(session, *, site_id="mp_liurun", site_name="刘润", **kw):
+def fetch_liurun(session, *, site_id="mp_liurun", site_name="刘润", timeout=(15, 45)):
     return _scrape_links(session, page_url="https://qnmlgb.tech/authors/5ba86a45244d4e61c0c14c03",
                          selector="a[href*='/articles/'], a[href*='/p/']", min_title_len=4,
-                         site_id=site_id, site_name=site_name, base_url="https://qnmlgb.tech", **kw)
+                         site_id=site_id, site_name=site_name, base_url="https://qnmlgb.tech", timeout=timeout)
 
 
 # ── JSON API 源 ──
@@ -104,7 +97,7 @@ def fetch_toutiao_hot(
     site_id: str = "toutiao",
     site_name: str = "头条热榜",
     timeout: tuple[int, int] = (15, 45),
-    **_kw,
+
 ) -> list[NewsItem]:
     """Fetch Toutiao hot board via JSON API."""
     try:
@@ -133,7 +126,7 @@ def fetch_sina_roll(
     site_id: str = "sina_roll",
     site_name: str = "新浪滚动",
     timeout: tuple[int, int] = (15, 45),
-    **_kw,
+
 ) -> list[NewsItem]:
     """Fetch Sina rolling news via JSON API."""
     try:

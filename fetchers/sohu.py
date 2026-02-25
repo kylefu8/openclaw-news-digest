@@ -13,7 +13,7 @@ def fetch_sohu_author(
     author_id: str,
     timeout: tuple[int, int] = (15, 45),
     max_items: int = 20,
-    **_kw,
+
 ) -> list[NewsItem]:
     """Fetch articles from Sohu MP author via JSON API (v2.sohu.com)."""
     api_url = (
