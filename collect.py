@@ -30,6 +30,7 @@ import yaml
 from dedup import cluster_l3_events, dedupe_l1_url, dedupe_l2_title
 from fetchers.common import NewsItem, utc_now_iso
 from health import is_circuit_open, load_health, record_empty, record_error, record_success, save_health
+from push_log import write_push_log
 from ranking import quota_select, rank_by_importance
 from state import PushState
 
@@ -231,6 +232,7 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
     log.info(f"fetching sources (flow={flow_label})...")
     items, alerts = collect_all(cfg, flow=flow, health_path=str(Path(state_dir) / "source_health.json"))
     log.info(f"raw: {len(items)} items")
+    raw_count = len(items)
 
     if alerts:
         log.warning(f"⚠️ {len(alerts)} source alert(s)")
@@ -239,6 +241,7 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
 
     # Dedup
     items = run_dedup(items, cfg)
+    deduped_count = raw_count - len(items)
     log.info(f"after dedup: {len(items)} items")
 
     # Sort by time, then cluster
@@ -253,8 +256,9 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
     # Cross-cycle dedup
     before = len(items)
     items = filter_seen(items, push_state)
-    if before != len(items):
-        log.info(f"filtered {before - len(items)} already-pushed items")
+    filtered_count = before - len(items)
+    if filtered_count:
+        log.info(f"filtered {filtered_count} already-pushed items")
 
     # Quota
     if flow:
@@ -262,7 +266,13 @@ def run_pipeline(cfg: dict, flow: str | None, state_dir: str = ".", max_items: i
     if max_items > 0:
         items = items[:max_items]
 
-    return {"items": items, "alerts": alerts, "push_state": push_state, "flow": flow_label}
+    return {
+        "items": items,
+        "alerts": alerts,
+        "push_state": push_state,
+        "flow": flow_label,
+        "stats": {"raw": raw_count, "deduped": deduped_count, "filtered_seen": filtered_count},
+    }
 
 
 # ── Output ──
@@ -313,6 +323,8 @@ def main():
     ap.add_argument("--format", choices=["json", "text"], default="json")
     ap.add_argument("--state-dir", default=".", help="Directory for state files")
     ap.add_argument("--mark-pushed", action="store_true", help="Mark items as pushed")
+    ap.add_argument("--check-breaking", action="store_true", help="Check for breaking news (multi_source >= threshold)")
+    ap.add_argument("--breaking-threshold", type=int, default=4, help="Min multi_source_count for breaking")
     ap.add_argument("--verbose", "-v", action="store_true", help="Debug logging")
     args = ap.parse_args()
 
@@ -325,6 +337,29 @@ def main():
 
     cfg = load_config(args.config)
     flow = None if args.flow == "all" else args.flow
+
+    # Breaking news check mode: lightweight scan for multi-source events
+    if args.check_breaking:
+        result = run_pipeline(cfg, flow="fast", state_dir=args.state_dir, max_items=0)
+        breaking = [it for it in result["items"] if it.meta.get("multi_source_count", 0) >= args.breaking_threshold]
+        if breaking:
+            lines = [f"🚨 突发事件检测到 {len(breaking)} 条："]
+            for it in breaking:
+                mc = it.meta.get("multi_source_count", 0)
+                lines.append(f"• [{it.site_name}] {it.title[:44]}（{mc}家报道）")
+                lines.append(f"  {it.url}")
+            print("\n".join(lines))
+            # Mark as pushed so they don't fire again
+            ps = result["push_state"]
+            ps.mark_batch(
+                [
+                    {"item_id": it.item_id, "url": it.url, "title": it.title, "event_key": it.meta.get("event_key", "")}
+                    for it in breaking
+                ]
+            )
+        else:
+            print("NO_BREAKING")
+        return
 
     result = run_pipeline(cfg, flow=flow, state_dir=args.state_dir, max_items=args.max_items)
     text = format_output(result, fmt=args.format, output_path=args.output)
@@ -339,6 +374,18 @@ def main():
             ]
         )
         log.info(f"marked {len(result['items'])} items as pushed")
+
+    # Write push log
+    stats = result.get("stats", {})
+    write_push_log(
+        log_dir=args.state_dir,
+        flow=result["flow"],
+        items_pushed=[{"title": it.title[:60], "source": it.site_name, "url": it.url} for it in result["items"]],
+        items_deduped=stats.get("deduped", 0),
+        items_filtered=stats.get("filtered_seen", 0),
+        items_raw=stats.get("raw", 0),
+        alerts=result["alerts"],
+    )
 
     log.info(f"done: {len(result['items'])} items output")
 

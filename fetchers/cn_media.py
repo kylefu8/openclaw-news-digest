@@ -202,3 +202,73 @@ def fetch_sina_roll(
     except Exception as e:
         log.debug("fetch failed: %s", e)
         return []
+
+
+# ── 新增源 ──
+
+
+def fetch_xinhua(
+    session: requests.Session,
+    *,
+    site_id: str = "xinhua",
+    site_name: str = "新华社",
+    timeout: tuple[int, int] = (15, 45),
+) -> list[NewsItem]:
+    """Fetch Xinhua News Agency via homepage scraping."""
+    try:
+        r = session.get("http://www.news.cn/", timeout=timeout)
+        r.raise_for_status()
+        soup = BeautifulSoup(r.text, "html.parser")
+        items: list[NewsItem] = []
+        seen_titles: set[str] = set()
+        for a in soup.select("a"):
+            href = str(a.get("href", ""))
+            title = a.get_text(strip=True)
+            if "/202" not in href or len(title) < 8:
+                continue
+            if title in seen_titles:
+                continue
+            seen_titles.add(title)
+            url = href if href.startswith("http") else f"https://www.news.cn{href}"
+            items.append(NewsItem(site_id=site_id, site_name=site_name, title=title, url=url))
+        return items
+    except Exception as e:
+        log.debug("fetch failed: %s", e)
+        return []
+
+
+def fetch_weibo_hot(
+    session: requests.Session,
+    *,
+    site_id: str = "weibo",
+    site_name: str = "微博热搜",
+    timeout: tuple[int, int] = (15, 45),
+) -> list[NewsItem]:
+    """Fetch Weibo hot search via ajax API."""
+    try:
+        r = session.get(
+            "https://weibo.com/ajax/side/hotSearch",
+            headers={"Referer": "https://weibo.com/", "X-Requested-With": "XMLHttpRequest"},
+            timeout=timeout,
+        )
+        r.raise_for_status()
+        data = r.json()
+        items: list[NewsItem] = []
+        for entry in data.get("data", {}).get("realtime", []):
+            word = entry.get("word", "").strip()
+            if not word or len(word) < 2:
+                continue
+            url = f"https://s.weibo.com/weibo?q=%23{word}%23"
+            # label_name can indicate category (e.g. 热, 新, 沸)
+            items.append(
+                NewsItem(
+                    site_id=site_id,
+                    site_name=site_name,
+                    title=word,
+                    url=url,
+                )
+            )
+        return items
+    except Exception as e:
+        log.debug("fetch failed: %s", e)
+        return []

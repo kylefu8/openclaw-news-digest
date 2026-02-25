@@ -85,6 +85,24 @@ sources:
     flow: fast
     tier: 3
 
+  # 权威时政
+  xinhua:
+    name: 新华社
+    type: scraper
+    module: fetchers.cn_media
+    func: fetch_xinhua
+    flow: fast
+    tier: 1
+
+  # 社交热搜
+  weibo:
+    name: 微博热搜
+    type: json_api
+    module: fetchers.cn_media
+    func: fetch_weibo_hot
+    flow: fast
+    tier: 3
+
   # AI 垂直
   kr36ai:
     name: 36kr AI
@@ -152,6 +170,7 @@ dedup:
   l3_cluster_similarity: 0.55
   # L2 去重时优先保留这些源
   l2_priority_sources:
+    - xinhua
     - thepaper
     - bbc_cn
     - kr36ai

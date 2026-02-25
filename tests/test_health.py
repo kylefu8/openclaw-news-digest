@@ -1,12 +1,10 @@
 """Tests for health.py: source health tracking and circuit breaker."""
-import time
 
-import pytest
+import time
 
 from health import (
     CB_COOLDOWN_S,
     CB_THRESHOLD,
-    _empty_entry,
     is_circuit_open,
     load_health,
     record_empty,
