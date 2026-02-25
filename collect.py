@@ -51,13 +51,10 @@ def fetch_source(session: requests.Session, sid: str, src: dict, cfg: dict) -> l
     mod = importlib.import_module(module_name)
     func = getattr(mod, func_name)
 
-    # Build kwargs from source config
+    # Build kwargs: pass all source config keys except internal ones
+    _INTERNAL_KEYS = {"module", "func", "name", "type", "flow", "tier"}
     kwargs = {"site_id": sid, "site_name": src["name"], "timeout": timeout}
-
-    # Pass extra config keys (feed_url, fallback_urls, author_id, etc.)
-    for key in ("feed_url", "fallback_urls", "author_id"):
-        if key in src:
-            kwargs[key] = src[key]
+    kwargs.update({k: v for k, v in src.items() if k not in _INTERNAL_KEYS})
 
     return func(session, **kwargs)
 
