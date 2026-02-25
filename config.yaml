@@ -160,6 +160,10 @@ quota:
   deep:
     max_items: 20   # 候选池，LLM 从中精选 3-8 条
 
+# ── State 配置 ──
+state:
+  ttl_days: 7              # 推送记录保留天数，超期自动清理
+
 # ── 抓取配置 ──
 fetch:
   timeout_connect: 15

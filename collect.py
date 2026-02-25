@@ -7,6 +7,7 @@ openclaw-news-digest: 多源新闻聚合引擎。
     python collect.py --flow fast              # 只抓快讯源
     python collect.py --flow deep              # 只抓深度源
     python collect.py --config custom.yaml     # 指定配置文件
+    python collect.py --state-dir .            # State 文件目录（默认当前目录）
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ import yaml
 
 from fetchers.common import NewsItem, utc_now_iso
 from dedup import dedupe_l1_url, dedupe_l2_title, cluster_l3_events
+from state import PushState
 
 
 def load_config(path: str = "config.yaml") -> dict:
@@ -57,35 +59,98 @@ def fetch_source(session: requests.Session, sid: str, src: dict, cfg: dict) -> l
         if key in src:
             kwargs[key] = src[key]
 
-    if src["type"] == "rss":
-        # RSS fetcher uses 'session' as first positional arg
-        return func(session, **kwargs)
-    else:
-        return func(session, **kwargs)
+    return func(session, **kwargs)
 
 
-def collect_all(cfg: dict, flow: str | None = None) -> list[NewsItem]:
-    """Fetch from all configured sources (optionally filtered by flow)."""
+# ── 抓取容错 & 健康追踪 ──
+_SOURCE_HEALTH_FILE = "data/source_health.json"
+
+
+def _load_health(path: str) -> dict:
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_health(path: str, health: dict):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(health, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def collect_all(cfg: dict, flow: str | None = None) -> tuple[list[NewsItem], list[dict]]:
+    """Fetch from all configured sources (optionally filtered by flow).
+
+    Returns:
+        (items, alerts): items collected, and list of alert dicts for unhealthy sources.
+    """
     session = build_session(cfg)
     socket_timeout = cfg.get("fetch", {}).get("socket_timeout", 60)
     socket.setdefaulttimeout(socket_timeout)
 
     all_items: list[NewsItem] = []
     sources = cfg.get("sources", {})
+    health = _load_health(_SOURCE_HEALTH_FILE)
+    alerts: list[dict] = []
 
     for sid, src in sources.items():
         if flow and src.get("flow") != flow:
             continue
+
+        h = health.setdefault(sid, {"name": src["name"], "consecutive_errors": 0,
+                                     "consecutive_empty": 0, "last_ok": None, "last_error": None})
         try:
             t0 = time.time()
             items = fetch_source(session, sid, src, cfg)
             elapsed = time.time() - t0
-            print(f"  [{sid}] {len(items)} items ({elapsed:.1f}s)", file=sys.stderr)
-            all_items.extend(items)
+
+            if len(items) == 0:
+                h["consecutive_empty"] = h.get("consecutive_empty", 0) + 1
+                h["consecutive_errors"] = 0
+                status = f"0 items"
+                if h["consecutive_empty"] >= 3:
+                    alerts.append({
+                        "source": sid,
+                        "name": src["name"],
+                        "type": "empty",
+                        "count": h["consecutive_empty"],
+                        "msg": f"[{sid}] 连续 {h['consecutive_empty']} 次返回 0 条",
+                    })
+            else:
+                h["consecutive_errors"] = 0
+                h["consecutive_empty"] = 0
+                h["last_ok"] = utc_now_iso()
+                h["last_count"] = len(items)
+                status = f"{len(items)} items"
+
+                # ── Fix #4: published_at 兜底 ──
+                now_iso = utc_now_iso()
+                for it in items:
+                    if not it.published_at:
+                        it.published_at = now_iso
+
+                all_items.extend(items)
+
+            print(f"  [{sid}] {status} ({elapsed:.1f}s)", file=sys.stderr)
+
         except Exception as e:
+            h["consecutive_errors"] = h.get("consecutive_errors", 0) + 1
+            h["consecutive_empty"] = 0
+            h["last_error"] = str(e)[:200]
+            h["last_error_at"] = utc_now_iso()
             print(f"  [{sid}] ERROR: {e}", file=sys.stderr)
 
-    return all_items
+            if h["consecutive_errors"] >= 3:
+                alerts.append({
+                    "source": sid,
+                    "name": src["name"],
+                    "type": "error",
+                    "count": h["consecutive_errors"],
+                    "msg": f"[{sid}] 连续 {h['consecutive_errors']} 次出错: {str(e)[:100]}",
+                })
+
+    _save_health(_SOURCE_HEALTH_FILE, health)
+    return all_items, alerts
 
 
 def run_dedup(items: list[NewsItem], cfg: dict) -> list[NewsItem]:
@@ -100,7 +165,7 @@ def run_dedup(items: list[NewsItem], cfg: dict) -> list[NewsItem]:
         items,
         threshold=dedup_cfg.get("l2_title_similarity", 0.7),
         priority_sources=set(dedup_cfg.get("l2_priority_sources", [])),
-        max_items=dedup_cfg.get("l2_max_items", 500),
+        max_items=dedup_cfg.get("l2_max_items", 800),
     )
 
     return items
@@ -132,7 +197,6 @@ def quota_select(items: list[NewsItem], cfg: dict, flow: str = "fast") -> list[N
         td = tier_defs[tier_num]
         bucket = buckets.get(tier_num, [])
         if td.get("fill"):
-            # Fill remaining
             budget = max(0, max_items - len(result))
             result.extend(bucket[:budget])
         else:
@@ -151,6 +215,19 @@ def quota_select(items: list[NewsItem], cfg: dict, flow: str = "fast") -> list[N
     return result[:max_items]
 
 
+def filter_seen(items: list[NewsItem], push_state: PushState) -> list[NewsItem]:
+    """Filter out items that were already pushed (by item_id or event_key)."""
+    out: list[NewsItem] = []
+    for it in items:
+        if push_state.is_seen(it.item_id):
+            continue
+        ek = it.meta.get("event_key", "")
+        if ek and push_state.is_event_seen(ek):
+            continue
+        out.append(it)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description="openclaw-news-digest collector")
     ap.add_argument("--config", default="config.yaml", help="Path to config.yaml")
@@ -158,25 +235,46 @@ def main():
     ap.add_argument("--output", default="data/latest.json", help="Output JSON path")
     ap.add_argument("--max-items", type=int, default=0, help="Max items in output (0=all)")
     ap.add_argument("--format", choices=["json", "text"], default="json")
+    ap.add_argument("--state-dir", default=".", help="Directory for state files")
+    ap.add_argument("--mark-pushed", action="store_true", help="Mark output items as pushed in state")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
     flow = None if args.flow == "all" else args.flow
 
+    # Load push state (per-flow)
+    state_suffix = args.flow if args.flow != "all" else "all"
+    state_path = Path(args.state_dir) / f".state.{state_suffix}.json"
+    ttl_days = cfg.get("state", {}).get("ttl_days", 7)
+    push_state = PushState(state_path, ttl_days=ttl_days)
+    print(f"[state] {state_path}: {push_state.size} tracked items (TTL={ttl_days}d)", file=sys.stderr)
+
     print(f"[collect] fetching sources (flow={args.flow})...", file=sys.stderr)
-    items = collect_all(cfg, flow=flow)
+    items, alerts = collect_all(cfg, flow=flow)
     print(f"[collect] raw: {len(items)} items", file=sys.stderr)
+
+    # Show alerts
+    if alerts:
+        print(f"[health] ⚠️  {len(alerts)} source alert(s):", file=sys.stderr)
+        for a in alerts:
+            print(f"  {a['msg']}", file=sys.stderr)
 
     items = run_dedup(items, cfg)
     print(f"[collect] after dedup: {len(items)} items", file=sys.stderr)
 
-    # Sort by published_at desc (items without timestamp go last)
+    # Sort by published_at desc (all items now have published_at thanks to #4 fix)
     items.sort(key=lambda x: x.published_at or "", reverse=True)
 
     # L3 clustering
     dedup_cfg = cfg.get("dedup", {})
     prio = dedup_cfg.get("l2_priority_sources", [])
     items = cluster_l3_events(items, threshold=dedup_cfg.get("l3_cluster_similarity", 0.55), source_priority=prio)
+
+    # Filter already-pushed items (cross-cycle dedup)
+    before_filter = len(items)
+    items = filter_seen(items, push_state)
+    if before_filter != len(items):
+        print(f"[state] filtered {before_filter - len(items)} already-pushed items", file=sys.stderr)
 
     # Quota
     if flow and flow != "all":
@@ -190,6 +288,7 @@ def main():
         "collected_at": utc_now_iso(),
         "flow": args.flow,
         "total": len(items),
+        "alerts": [a["msg"] for a in alerts] if alerts else [],
         "items": [it.to_dict() for it in items],
     }
 
@@ -204,6 +303,19 @@ def main():
             multi = f"（{mc}家报道）" if mc and mc > 1 else ""
             print(f"{i}. [{it.site_name}] {it.title[:44]}{multi}")
             print(f"   {it.url}")
+        if alerts:
+            print(f"\n⚠️ 源健康告警：")
+            for a in alerts:
+                print(f"  {a['msg']}")
+
+    # Mark items as pushed
+    if args.mark_pushed:
+        push_state.mark_batch([
+            {"item_id": it.item_id, "url": it.url, "title": it.title,
+             "event_key": it.meta.get("event_key", "")}
+            for it in items
+        ])
+        print(f"[state] marked {len(items)} items as pushed", file=sys.stderr)
 
     print(f"[collect] done: {len(items)} items output", file=sys.stderr)
 
