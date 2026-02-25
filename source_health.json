@@ -19,7 +19,7 @@
     "name": "澎湃新闻",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:43:54.994684+00:00",
+    "last_ok": "2026-02-25T05:56:04.987409+00:00",
     "last_error": null,
     "last_count": 9
   },
@@ -27,15 +27,15 @@
     "name": "BBC中文",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:43:56.848967+00:00",
+    "last_ok": "2026-02-25T05:56:07.662660+00:00",
     "last_error": null,
-    "last_count": 58
+    "last_count": 1
   },
   "zaobao": {
     "name": "联合早报",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:43:58.998507+00:00",
+    "last_ok": "2026-02-25T05:56:10.932073+00:00",
     "last_error": null,
     "last_count": 49
   },
@@ -43,15 +43,15 @@
     "name": "第一财经",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:43:59.252383+00:00",
+    "last_ok": "2026-02-25T05:56:11.517447+00:00",
     "last_error": null,
-    "last_count": 122
+    "last_count": 118
   },
   "jiemian": {
     "name": "界面新闻",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:43:59.402808+00:00",
+    "last_ok": "2026-02-25T05:56:11.669703+00:00",
     "last_error": null,
     "last_count": 102
   },
@@ -59,7 +59,7 @@
     "name": "财联社电报",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:44:00.474044+00:00",
+    "last_ok": "2026-02-25T05:56:12.751830+00:00",
     "last_error": null,
     "last_count": 20
   },
@@ -67,7 +67,7 @@
     "name": "BBC Breaking",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:44:01.124328+00:00",
+    "last_ok": "2026-02-25T05:56:14.874620+00:00",
     "last_error": null,
     "last_count": 33
   },
@@ -75,7 +75,7 @@
     "name": "头条热榜",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:44:01.289660+00:00",
+    "last_ok": "2026-02-25T05:56:15.030892+00:00",
     "last_error": null,
     "last_count": 50
   },
@@ -83,7 +83,7 @@
     "name": "新浪滚动",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:44:01.454287+00:00",
+    "last_ok": "2026-02-25T05:56:15.180737+00:00",
     "last_error": null,
     "last_count": 50
   },
@@ -91,8 +91,56 @@
     "name": "36kr AI",
     "consecutive_errors": 0,
     "consecutive_empty": 0,
-    "last_ok": "2026-02-25T05:44:01.819484+00:00",
+    "last_ok": "2026-02-25T05:56:15.515278+00:00",
     "last_error": null,
     "last_count": 60
+  },
+  "mp_kazhike": {
+    "name": "数字生命卡兹克",
+    "consecutive_errors": 0,
+    "consecutive_empty": 0,
+    "last_ok": "2026-02-25T05:56:52.947844+00:00",
+    "last_error": null,
+    "last_count": 20
+  },
+  "mp_qbitai": {
+    "name": "量子位",
+    "consecutive_errors": 0,
+    "consecutive_empty": 0,
+    "last_ok": "2026-02-25T05:56:53.041660+00:00",
+    "last_error": null,
+    "last_count": 20
+  },
+  "mp_liurun": {
+    "name": "刘润",
+    "consecutive_errors": 0,
+    "consecutive_empty": 0,
+    "last_ok": "2026-02-25T05:56:53.269876+00:00",
+    "last_error": null,
+    "last_count": 6
+  },
+  "openai_blog": {
+    "name": "OpenAI Blog",
+    "consecutive_errors": 0,
+    "consecutive_empty": 0,
+    "last_ok": "2026-02-25T05:56:54.204380+00:00",
+    "last_error": null,
+    "last_count": 50
+  },
+  "huggingface": {
+    "name": "HuggingFace Blog",
+    "consecutive_errors": 0,
+    "consecutive_empty": 0,
+    "last_ok": "2026-02-25T05:56:58.666627+00:00",
+    "last_error": null,
+    "last_count": 50
+  },
+  "ft_cn": {
+    "name": "FT中文网",
+    "consecutive_errors": 0,
+    "consecutive_empty": 0,
+    "last_ok": "2026-02-25T05:56:59.949182+00:00",
+    "last_error": null,
+    "last_count": 20
   }
 }

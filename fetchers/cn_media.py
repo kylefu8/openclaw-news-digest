@@ -55,7 +55,7 @@ def fetch_thepaper(session, *, site_id="thepaper", site_name="澎湃新闻", **k
 
 def fetch_bbc_cn(session, *, site_id="bbc_cn", site_name="BBC中文", **kw):
     return _scrape_links(session, page_url="https://www.bbc.com/zhongwen/simp",
-                         selector="a[href*='/zhongwen/']", min_title_len=4,
+                         selector="a[href*='articles/']", min_title_len=6,
                          site_id=site_id, site_name=site_name, base_url="https://www.bbc.com", **kw)
 
 

@@ -3,23 +3,6 @@
 
 # ── 源定义 ──
 sources:
-  # 聚合站
-  techurls:
-    name: TechURLs
-    type: scraper
-    module: fetchers.aggregators
-    func: fetch_techurls
-    flow: fast
-    tier: 3
-
-  tophub:
-    name: TopHub
-    type: scraper
-    module: fetchers.aggregators
-    func: fetch_tophub
-    flow: fast
-    tier: 3
-
   # 权威时政
   thepaper:
     name: 澎湃新闻
