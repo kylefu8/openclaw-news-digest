@@ -94,7 +94,27 @@ python collect.py --flow deep --format text
 python collect.py --flow fast --format json --output data/latest_fast.json --state-dir data --mark-pushed
 ```
 
-### 3. 配置 OpenClaw 推送
+### 3. 让 OpenClaw 帮你配置（推荐）
+
+这个项目本身就是为 OpenClaw 设计的。最简单的方式是直接告诉你的 OpenClaw 助手：
+
+> 我 clone 了 openclaw-news-digest 项目到 ~/openclaw-news-digest，帮我：
+> 1. 跑 setup.sh 安装依赖
+> 2. 测试一下抓取是否正常
+> 3. 根据 cron_templates/ 创建两个定时推送 cron job，推送到我的飞书
+
+OpenClaw 会自动读取项目结构、运行安装、验证抓取、创建 cron job 并配置正确的推送目标。
+
+你也可以让它帮你定制：
+
+> - 帮我加一个 RSS 源：https://example.com/feed.xml，放到快讯流
+> - 把快讯从每天 6 次改成每天 3 次（9/13/18 点）
+> - 把 Tier 1 配额从 7 条改成 5 条
+> - 帮我加一个搜狐号，作者 ID 是 123456
+
+OpenClaw 会直接修改 `config.yaml` 和 cron job 配置，不需要你手动编辑文件。
+
+### 3b. 手动配置（不使用 OpenClaw 对话）
 
 `cron_templates/` 目录下有两个 cron job 模板：
 
@@ -104,12 +124,6 @@ python collect.py --flow fast --format json --output data/latest_fast.json --sta
    - `{{TARGET}}` → 推送目标（如 `user:ou_xxx` 或 `chat:xxx`）
 
 2. 通过 OpenClaw 导入：
-   ```
-   # 在 OpenClaw 对话中发送：
-   帮我创建两个 cron job，配置在 cron_templates/ 目录下
-   ```
-
-   或通过 API：
    ```bash
    openclaw cron add --file cron_templates/fast_news.json
    openclaw cron add --file cron_templates/deep_digest.json
