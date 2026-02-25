@@ -98,12 +98,9 @@ python collect.py --flow fast --format json --output data/latest_fast.json --sta
 
 这个项目本身就是为 OpenClaw 设计的。最简单的方式是直接告诉你的 OpenClaw 助手：
 
-> 我 clone 了 openclaw-news-digest 项目到 ~/openclaw-news-digest，帮我：
-> 1. 跑 setup.sh 安装依赖
-> 2. 测试一下抓取是否正常
-> 3. 根据 cron_templates/ 创建两个定时推送 cron job，推送到我的飞书
+> 我 clone 了 openclaw-news-digest 项目到 ~/openclaw-news-digest，帮我装一下。
 
-OpenClaw 会自动读取项目结构、运行安装、验证抓取、创建 cron job 并配置正确的推送目标。
+OpenClaw 会自动读取 [`SETUP_GUIDE.md`](SETUP_GUIDE.md)，按步骤完成安装、验证抓取、创建 cron job 并配置推送目标。
 
 你也可以让它帮你定制：
 
