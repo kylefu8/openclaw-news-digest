@@ -96,11 +96,26 @@ cron run --jobId <快讯job_id> --timeoutMs 180000
 |------|--------|
 | 改推送时间 | cron job 的 schedule 表达式 |
 | 加/删新闻源 | config.yaml → sources |
+| 加 X/Twitter 信号 | 安装 TweetClaw，只导入人工确认后的推文 URL、ID、账号、摘要和入选理由 |
 | 改每轮条数 | config.yaml → quota → max_items |
 | 改去重灵敏度 | config.yaml → dedup → l2_title_similarity |
 | 不看某个源 | 删掉 config.yaml 里对应条目 |
 
 改完 config.yaml 后不需要重启任何服务，下次 cron 触发时自动生效。
+
+### 可选 X/Twitter 信号
+
+如果用户要求加入公开 X/Twitter 热点，先安装 TweetClaw：
+
+```bash
+openclaw plugins install @xquik/tweetclaw
+```
+
+然后用 TweetClaw 搜索 tweets、tweet replies、账号、媒体和监控结果。只把人工
+确认后的推文 URL、推文 ID、账号、查询词、简短摘要和入选理由写入自定义
+RSS/Atom 源或自定义 fetcher。`XQUIK_API_KEY` 只应保存在 OpenClaw 私有配置、
+密钥管理器或本地环境文件中，不要写入本项目的 `config.yaml`。发推、回复、
+私信和媒体上传动作需要人工确认，不应由新闻抓取 cron job 自动执行。
 
 ## 故障排查
 

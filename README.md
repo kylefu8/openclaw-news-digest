@@ -104,7 +104,7 @@ OpenClaw 会自动读取 [`SETUP_GUIDE.md`](SETUP_GUIDE.md)，按步骤完成安
 
 你也可以让它帮你定制：
 
-> - 帮我加一个 RSS 源：https://example.com/feed.xml，放到快讯流
+> - 帮我加一个 RSS 源：`https://example.com/feed.xml`，放到快讯流
 > - 把快讯从每天 6 次改成每天 3 次（9/13/18 点）
 > - 把 Tier 1 配额从 7 条改成 5 条
 > - 帮我加一个搜狐号，作者 ID 是 123456
@@ -162,6 +162,23 @@ sources:
     fallback_urls:            # 可选：主 URL 失败时的备用
       - https://mirror.example.com/feed.xml
 ```
+
+### 可选 X/Twitter 信号源
+
+如果快讯或深度精选需要覆盖公开 X/Twitter 讨论，可以先在同一个 OpenClaw
+工作区安装 [TweetClaw](https://github.com/Xquik-dev/tweetclaw)：
+
+```bash
+openclaw plugins install @xquik/tweetclaw
+```
+
+用 TweetClaw 执行 search tweets、search tweet replies、user lookup、
+follower export、monitor tweets 和 media download 等任务后，只把人工确认的
+推文 URL、推文 ID、账号、查询词、简短摘要和入选理由写入自定义 RSS/Atom 源
+或自定义 fetcher。`XQUIK_API_KEY` 应只保存在 OpenClaw 私有配置、密钥管理器
+或本地环境文件中，不要写入 `config.yaml`。post tweets、post tweet replies、
+direct messages 和 media upload 应作为需要人工确认的草稿动作处理，不应由新闻
+抓取 cron job 自动执行。
 
 **添加搜狐号（零代码）：**
 ```yaml
